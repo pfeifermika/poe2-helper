@@ -19,7 +19,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly HideoutCommand _hideout;
     private readonly GenesisTree _genesis;
     private readonly BuffTimer _buffs;
-    private readonly AppUpdates _updates = new();
+    private readonly AppUpdates _updates;
     private readonly RawKeyboard _keyboard = new();
     private readonly ForegroundWatcher _foreground = new();
     private readonly ContextMenuStrip _menu = new();
@@ -37,11 +37,13 @@ internal sealed class TrayApplication : IDisposable
         _hideout = new HideoutCommand(settings);
         _genesis = new GenesisTree(settings);
         _buffs = new BuffTimer(settings, _keyboard);
+        _updates = new AppUpdates(exit);
         _hotkeys = [_exchangeRates.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
 
         _exchangeRates.SettingsRequested += OpenSettings;
-        _menu.Items.AddRange(_exchangeRates.MenuItems);
+        _menu.Items.Add(_exchangeRates.MenuItem);
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_updates.MenuItem);
         _menu.Items.Add("Einstellungen", null, (_, _) => OpenSettings());
         _menu.Items.Add("Beenden", null, (_, _) => exit());
 
@@ -64,6 +66,7 @@ internal sealed class TrayApplication : IDisposable
         if (warnings.Count > 0)
             _icon.ShowBalloonTip(5000, "PoE2 Helper", string.Join('\n', warnings), ToolTipIcon.Warning);
         _exchangeRates.Start();
+        _updates.Notified += message => _icon.ShowBalloonTip(5000, "PoE2 Helper", message, ToolTipIcon.None);
         _updates.Start();
     }
 

@@ -5,10 +5,9 @@ namespace Poe2Helper.Kurse;
 internal sealed class ExchangeRates : IDisposable
 {
     private readonly RateWindow _window;
-    private readonly ToolStripMenuItem _openItem;
     private bool _isInGame;
 
-    public ToolStripItem[] MenuItems { get; }
+    public ToolStripMenuItem MenuItem { get; }
     public RateService Service { get; }
     public PriceCheck Prices { get; }
     public HotkeySetting Hotkey { get; }
@@ -22,22 +21,10 @@ internal sealed class ExchangeRates : IDisposable
         _window = new RateWindow(Service, settings);
         _window.SettingsRequested += () => SettingsRequested?.Invoke();
 
-        _openItem = new ToolStripMenuItem("Kurse öffnen", null, (_, _) => _window.Toggle())
-        {
-            ShortcutKeyDisplayString = settings.Hotkey.ToString(),
-        };
-        Hotkey = new HotkeySetting("Kurse", settings.Hotkey, combo =>
-        {
-            settings.Change(() => settings.Hotkey = combo);
-            _openItem.ShortcutKeyDisplayString = combo.ToString();
-        });
+        Hotkey = new HotkeySetting("Kurse", settings.Hotkey, combo => settings.Change(() => settings.Hotkey = combo));
         Hotkey.Pressed += _window.Toggle;
         _window.IsVisibleChanged += (_, _) => UpdateHotkey();
-        MenuItems =
-        [
-            _openItem,
-            new ToolStripMenuItem("Kurse aktualisieren", null, (_, _) => Service.Refresh()),
-        ];
+        MenuItem = new ToolStripMenuItem("Kurse aktualisieren", null, (_, _) => Service.Refresh());
     }
 
     public void Start() => Service.Start();
