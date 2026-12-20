@@ -21,14 +21,16 @@ internal sealed partial class BuffScanner(Bitmap icon)
     private readonly TextScanner _text = new();
 
     // Macht genau ein Bild. null heißt, dass der Buff nicht läuft.
-    public async Task<int?> FindSecondsAsync(Rectangle game, Rectangle ownWindow)
+    public async Task<int?> FindSecondsAsync(Rectangle game, IReadOnlyList<Rectangle> ownWindows)
     {
         var area = game with { Height = game.Height * 3 / 10 };
         using var bar = ScreenCapture.Take(area);
-        // Der eigene Timer zeigt dasselbe Icon
-        ownWindow.Offset(-area.X, -area.Y);
+        // Der eigene Timer zeigt dasselbe Icon, andere Fenster der App können die Leiste verdecken
         using (var graphics = Graphics.FromImage(bar))
-            graphics.FillRectangle(Brushes.Black, ownWindow);
+        {
+            foreach (var window in ownWindows)
+                graphics.FillRectangle(Brushes.Black, window with { X = window.X - area.X, Y = window.Y - area.Y });
+        }
 
         var scale = game.Height / ReferenceHeight;
         using var pattern = ScreenCapture.Copy(icon, Core, Size.Round(new SizeF(Core.Width * scale, Core.Height * scale)), 0);

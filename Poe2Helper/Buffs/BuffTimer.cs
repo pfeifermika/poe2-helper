@@ -64,7 +64,8 @@ internal sealed class BuffTimer : IDisposable
             await Task.Delay(ScanDelayMs);
             if (!OnOff.IsOn || GameWindow.FindActive() is not { } game)
                 return;
-            if (await _scanner.FindSecondsAsync(game, _overlay.Visible ? _overlay.Bounds : Rectangle.Empty) is { } seconds)
+            List<Rectangle> ownWindows = [.. SideWindow.AreasOver(game), .. _overlay.Visible ? [_overlay.Bounds] : Array.Empty<Rectangle>()];
+            if (await _scanner.FindSecondsAsync(game, ownWindows) is { } seconds)
                 _overlay.Start(game, pressedAt.AddSeconds(seconds));
             else
                 _overlay.Stop();

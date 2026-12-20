@@ -16,6 +16,8 @@ internal abstract class SideWindow : Window
     [Flags]
     private enum Edge { None = 0, Left = 1, Right = 2, Bottom = 4 }
 
+    private static readonly List<SideWindow> All = [];
+
     private System.Drawing.Rectangle _game;
     private System.Drawing.Point _position;
     private System.Drawing.Size? _grab;
@@ -41,6 +43,29 @@ internal abstract class SideWindow : Window
 
     protected virtual void SaveSize()
     {
+    }
+
+    protected SideWindow() => All.Add(this);
+
+    // Damit ein Bild vom Spiel nichts von der App enthält. Die Fenster danach wieder mit Show zeigen.
+    public static List<SideWindow> HideOver(System.Drawing.Rectangle area)
+    {
+        var covering = All.Where(window => window.IsVisible && window.ScreenArea().IntersectsWith(area)).ToList();
+        foreach (var window in covering)
+            window.Hide();
+        return covering;
+    }
+
+    public static List<System.Drawing.Rectangle> AreasOver(System.Drawing.Rectangle area) => All
+        .Where(window => window.IsVisible)
+        .Select(window => window.ScreenArea())
+        .Where(window => window.IntersectsWith(area))
+        .ToList();
+
+    private System.Drawing.Rectangle ScreenArea()
+    {
+        GetWindowRect(new WindowInteropHelper(this).Handle, out var area);
+        return System.Drawing.Rectangle.FromLTRB(area.Left, area.Top, area.Right, area.Bottom);
     }
 
     public bool IsHandle(IntPtr window) => window != IntPtr.Zero && window == new WindowInteropHelper(this).Handle;
@@ -190,6 +215,15 @@ internal abstract class SideWindow : Window
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WM_MOUSEACTIVATE = 0x0021;
     private static readonly IntPtr MA_NOACTIVATE = new(3);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect area);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int GetWindowLong(IntPtr window, int index);
