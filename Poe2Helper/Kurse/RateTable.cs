@@ -88,7 +88,8 @@ internal sealed class RateTable
                 return;
             var amount = market.Volume.GetValueOrDefault(id);
             var traded = market.Volume.GetValueOrDefault(other) * anchor;
-            if (amount > 0 && traded > 0 && traded > (current.GetValueOrDefault(id)?.Traded ?? 0))
+            // Es zählt der Markt mit den meisten Stück, ein paar teure Ausreißer zählen so kaum
+            if (amount > 0 && traded > 0 && amount > (current.GetValueOrDefault(id) is { } best ? best.Traded / best.Exalted : 0))
                 current[id] = new Price(traded / amount, traded, hour);
         }
     }
