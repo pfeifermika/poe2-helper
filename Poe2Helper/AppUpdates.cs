@@ -1,11 +1,10 @@
-using System.Windows.Forms;
 using System.Windows.Threading;
 using Velopack;
 using Velopack.Sources;
 
 namespace Poe2Helper;
 
-// Lädt neue Versionen von GitHub. Velopack installiert sie beim nächsten Start oder sofort über das Tray-Menü.
+// Lädt neue Versionen von GitHub. Velopack installiert sie beim nächsten Start oder sofort auf Klick.
 internal sealed class AppUpdates : IDisposable
 {
     private const string CheckText = "Auf Updates prüfen";
@@ -18,47 +17,44 @@ internal sealed class AppUpdates : IDisposable
     private readonly Action _exit;
     private VelopackAsset? _ready;
 
-    public ToolStripMenuItem MenuItem { get; }
-
-    public event Action<string>? Notified;
-
     public static string Version => typeof(AppUpdates).Assembly.GetName().Version!.ToString(3);
+
+    // Selbst gebaute Versionen aktualisieren sich nicht
+    public bool IsAvailable => _manager.IsInstalled;
+    public string ActionText { get; private set; } = CheckText;
+    public bool IsBusy { get; private set; }
+
+    public event Action? Changed;
 
     public AppUpdates(Action exit)
     {
         _exit = exit;
-        MenuItem = new ToolStripMenuItem(CheckText, null, (_, _) => OnClick()) { Visible = _manager.IsInstalled };
-        _timer.Tick += (_, _) => Check(isManual: false);
+        _timer.Tick += async (_, _) =>
+        {
+            _timer.Interval = CheckInterval;
+            if (!IsBusy)
+                await CheckAsync();
+        };
     }
 
-    // Selbst gebaute Versionen aktualisieren sich nicht
     public void Start()
     {
-        if (_manager.IsInstalled)
+        if (IsAvailable)
             _timer.Start();
     }
 
-    private void OnClick()
-    {
-        if (_ready is null)
-            Check(isManual: true);
-        else
-            Restart(_ready);
-    }
+    // Sucht und lädt ein Update, ein geladenes wird installiert. Gibt die Meldung dazu zurück
+    public async Task<string?> RunAsync() => _ready is null ? await CheckAsync() : Install(_ready);
 
-    private async void Check(bool isManual)
+    private async Task<string> CheckAsync()
     {
-        _timer.Interval = CheckInterval;
-        if (!MenuItem.Enabled)
-            return;
-
-        MenuItem.Enabled = false;
-        MenuItem.Text = "Sucht Updates …";
+        Show("Sucht …", isBusy: true);
         string message;
         try
         {
             if (await _manager.CheckForUpdatesAsync() is { } update)
             {
+                Show("Lädt …", isBusy: true);
                 await _manager.DownloadUpdatesAsync(update);
                 _ready = update.TargetFullRelease;
                 _timer.Stop();
@@ -73,13 +69,11 @@ internal sealed class AppUpdates : IDisposable
         {
             message = "Update nicht möglich. Bitte später erneut versuchen.";
         }
-        MenuItem.Text = _ready is null ? CheckText : $"Neu starten für {_ready.Version}";
-        MenuItem.Enabled = true;
-        if (isManual)
-            Notified?.Invoke(message);
+        Show(_ready is null ? CheckText : "Update installieren", isBusy: false);
+        return message;
     }
 
-    private void Restart(VelopackAsset update)
+    private string? Install(VelopackAsset update)
     {
         try
         {
@@ -87,10 +81,17 @@ internal sealed class AppUpdates : IDisposable
         }
         catch (Exception)
         {
-            Notified?.Invoke("Neustart nicht möglich. Bitte die App beenden und neu starten.");
-            return;
+            return "Installieren nicht möglich. Bitte die App beenden und neu starten.";
         }
         _exit();
+        return null;
+    }
+
+    private void Show(string text, bool isBusy)
+    {
+        ActionText = text;
+        IsBusy = isBusy;
+        Changed?.Invoke();
     }
 
     public void Dispose() => _timer.Stop();

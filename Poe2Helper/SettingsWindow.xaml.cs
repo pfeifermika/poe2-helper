@@ -17,17 +17,19 @@ internal sealed partial class SettingsWindow : Window
 
     private readonly RateService _rates;
     private readonly BuffTimer _buffs;
+    private readonly AppUpdates _updates;
     private readonly List<HotkeyRow> _keys;
     private HotkeyRow? _recording;
     private bool _isShowingLeagues;
 
     public SettingsWindow(
         RateService rates, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
-        IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs)
+        IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
         _rates = rates;
         _buffs = buffs;
+        _updates = updates;
         Switches.ItemsSource = new[]
         {
             new SwitchRow("Item-Check", CopyCombo.ToString(), itemCheck),
@@ -42,6 +44,9 @@ internal sealed partial class SettingsWindow : Window
         BuffChoice.IsChecked = buffs.OnOff.IsOn;
         AutostartChoice.IsChecked = Autostart.IsEnabled;
         VersionText.Text = $"Version {AppUpdates.Version}";
+        UpdateButton.Visibility = updates.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        _updates.Changed += ShowUpdate;
+        ShowUpdate();
         _rates.Changed += ShowLeagues;
         ShowLeagues();
     }
@@ -60,6 +65,18 @@ internal sealed partial class SettingsWindow : Window
     {
         if (!_isShowingLeagues && LeagueChoice.SelectedItem is League league)
             _rates.SelectLeague(league.IsCurrent ? null : league.Name);
+    }
+
+    private void ShowUpdate()
+    {
+        UpdateButton.Content = _updates.ActionText;
+        UpdateButton.IsEnabled = !_updates.IsBusy;
+    }
+
+    private async void OnUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (await _updates.RunAsync() is { } message)
+            VersionText.Text = message;
     }
 
     private void OnAutostartClick(object sender, RoutedEventArgs e) => Autostart.IsEnabled = AutostartChoice.IsChecked == true;
@@ -158,6 +175,7 @@ internal sealed partial class SettingsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _updates.Changed -= ShowUpdate;
         _rates.Changed -= ShowLeagues;
         _buffs.SetMoving(false);
         base.OnClosed(e);

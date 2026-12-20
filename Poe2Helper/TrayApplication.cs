@@ -43,7 +43,7 @@ internal sealed class TrayApplication : IDisposable
         _exchangeRates.SettingsRequested += OpenSettings;
         _menu.Items.Add(_exchangeRates.MenuItem);
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(_updates.MenuItem);
+        _menu.Items.Add(CreateUpdateItem());
         _menu.Items.Add("Einstellungen", null, (_, _) => OpenSettings());
         _menu.Items.Add("Beenden", null, (_, _) => exit());
 
@@ -66,7 +66,6 @@ internal sealed class TrayApplication : IDisposable
         if (warnings.Count > 0)
             _icon.ShowBalloonTip(5000, "PoE2 Helper", string.Join('\n', warnings), ToolTipIcon.Warning);
         _exchangeRates.Start();
-        _updates.Notified += message => _icon.ShowBalloonTip(5000, "PoE2 Helper", message, ToolTipIcon.None);
         _updates.Start();
     }
 
@@ -80,12 +79,28 @@ internal sealed class TrayApplication : IDisposable
         _buffs.SetInGame(isInGame);
     }
 
+    private ToolStripMenuItem CreateUpdateItem()
+    {
+        var item = new ToolStripMenuItem(_updates.ActionText) { Visible = _updates.IsAvailable };
+        item.Click += async (_, _) =>
+        {
+            if (await _updates.RunAsync() is { } message)
+                _icon.ShowBalloonTip(5000, "PoE2 Helper", message, ToolTipIcon.None);
+        };
+        _updates.Changed += () =>
+        {
+            item.Text = _updates.ActionText;
+            item.Enabled = !_updates.IsBusy;
+        };
+        return item;
+    }
+
     private void OpenSettings()
     {
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(
-                _exchangeRates.Service, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _hotkeys, _buffs);
+                _exchangeRates.Service, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _hotkeys, _buffs, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }
