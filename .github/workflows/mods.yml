@@ -1,0 +1,28 @@
+name: Mod-Daten
+
+on:
+  schedule:
+    - cron: '25 1-23/4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mods
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      FILE: Poe2Helper/WellOfSouls/mods.json
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aus RePoE bauen
+        run: python3 tools/well_mods.py
+      - name: Änderungen übernehmen
+        run: |
+          git diff --quiet -- "$FILE" && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(well): update mods to $(jq -r .Version "$FILE")" -- "$FILE"
+          git push

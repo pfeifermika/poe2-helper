@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      REPO_URL: https://github.com/${{ github.repository }}
+      VPK_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Version aus dem Tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Bauen
+        run: dotnet publish Poe2Helper/Poe2Helper.csproj -c Release -r win-x64 --self-contained true -p:Version="$VERSION" -o publish
+      # Dieselbe Version wie das Paket Velopack in der App
+      - name: vpk installieren
+        run: dotnet tool install -g vpk --version 1.2.161
+      # Nur für kleinere Updates nötig, beim ersten Mal gibt es noch keine Version
+      - name: Letzte Version laden
+        continue-on-error: true
+        run: vpk download github --repoUrl "$REPO_URL"
+      - name: Packen
+        run: |
+          vpk pack --packId PoE2-Helper --packVersion "$VERSION" --packDir publish --mainExe Poe2Helper.exe \
+            --packTitle "PoE2 Helper" --packAuthors pfeifermika --icon Poe2Helper/app.ico --noPortable
+      - name: Veröffentlichen
+        run: |
+          vpk upload github --repoUrl "$REPO_URL" --publish --releaseName "PoE2 Helper $VERSION" --tag "$GITHUB_REF_NAME"

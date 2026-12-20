@@ -1,0 +1,111 @@
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Poe2Helper.Kurse;
+
+internal sealed record League(string Name, bool IsCurrent);
+
+internal sealed record ItemKind(string Category, string? Image);
+
+internal sealed class Catalog
+{
+    public const string OtherCategory = "Sonstiges";
+    public const string UniqueCategory = "Uniques";
+
+    public DateTimeOffset NamesLoadedAt { get; init; }
+    public DateTimeOffset KindsLoadedAt { get; init; }
+    public IReadOnlyList<League> Leagues { get; init; } = [];
+    public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, ItemKind> Kinds { get; init; } = new Dictionary<string, ItemKind>();
+}
+
+internal static class CatalogSource
+{
+    private const string LeaguesUrl = "https://poe.ninja/poe2/api/data/index-state";
+    private const string NamesUrl = "https://repoe-fork.github.io/poe2/base_items.min.json";
+    private const string KindsUrl = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
+
+    private static readonly HttpClient Client = Http.Create();
+
+    private static readonly (string Type, string Category)[] Types =
+    [
+        ("Currency", "Currency"),
+        ("Runes", "Runes"),
+        ("Essences", "Essences"),
+        ("SoulCores", "Soul Cores"),
+        ("Idols", "Idols"),
+        ("UncutGems", "Uncut Gems"),
+        ("LineageSupportGems", "Lineage Gems"),
+        ("Fragments", "Fragments"),
+        ("Ritual", "Ritual"),
+        ("Breach", "Breach"),
+        ("Delirium", "Delirium"),
+        ("Expedition", "Expedition"),
+        ("Abyss", "Abyss"),
+        ("Verisium", "Verisium"),
+    ];
+
+    public static readonly IReadOnlyList<string> Categories = [.. Types.Select(t => t.Category), Catalog.OtherCategory];
+
+    private sealed record IndexState([property: JsonPropertyName("economyLeagues")] NinjaLeague[] Leagues);
+
+    private sealed record NinjaLeague(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("hardcore")] bool Hardcore,
+        [property: JsonPropertyName("indexed")] bool Indexed);
+
+    private sealed record Overview([property: JsonPropertyName("items")] NinjaItem[] Items);
+
+    private sealed record NinjaItem(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("image")] string? Image);
+
+    public static async Task<Catalog> LoadNamesAsync(Catalog previous, CancellationToken token)
+    {
+        var index = await Client.GetFromJsonAsync<IndexState>(LeaguesUrl, token);
+        var leagues = index?.Leagues ?? [];
+        var current = leagues.FirstOrDefault(l => l is { Indexed: true, Hardcore: false }) ?? leagues.FirstOrDefault();
+
+        await using var stream = await Client.GetStreamAsync(NamesUrl, token);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+        var names = new Dictionary<string, string>();
+        foreach (var item in document.RootElement.EnumerateObject())
+        {
+            if (item.Value.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } text)
+                names[item.Name] = text;
+        }
+
+        return new Catalog
+        {
+            NamesLoadedAt = DateTimeOffset.UtcNow,
+            KindsLoadedAt = previous.KindsLoadedAt,
+            Leagues = leagues.Select(l => new League(l.Name, l == current)).ToList(),
+            Names = names,
+            Kinds = previous.Kinds,
+        };
+    }
+
+    public static async Task<Catalog> LoadKindsAsync(Catalog previous, string league, CancellationToken token)
+    {
+        var kinds = previous.Kinds.ToDictionary();
+        foreach (var (type, category) in Types)
+        {
+            var url = $"{KindsUrl}?league={Uri.EscapeDataString(league)}&type={type}";
+            var overview = await Client.GetFromJsonAsync<Overview>(url, token);
+            foreach (var item in overview?.Items ?? [])
+                kinds[item.Name] = new ItemKind(category, item.Image);
+            await Task.Delay(300, token);
+        }
+
+        return new Catalog
+        {
+            NamesLoadedAt = previous.NamesLoadedAt,
+            KindsLoadedAt = DateTimeOffset.UtcNow,
+            Leagues = previous.Leagues,
+            Names = previous.Names,
+            Kinds = kinds,
+        };
+    }
+}

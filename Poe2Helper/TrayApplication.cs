@@ -1,0 +1,110 @@
+using System.Drawing;
+using System.Windows.Forms;
+using Poe2Helper.Buffs;
+using Poe2Helper.Expedition;
+using Poe2Helper.Genesis;
+using Poe2Helper.Hideout;
+using Poe2Helper.ItemCheck;
+using Poe2Helper.Kurse;
+using Poe2Helper.WellOfSouls;
+
+namespace Poe2Helper;
+
+internal sealed class TrayApplication : IDisposable
+{
+    private readonly ExchangeRates _exchangeRates;
+    private readonly ItemChecker _itemChecker;
+    private readonly WellCheck _well;
+    private readonly ExpeditionCheck _expedition;
+    private readonly HideoutCommand _hideout;
+    private readonly GenesisTree _genesis;
+    private readonly BuffTimer _buffs;
+    private readonly AppUpdates _updates = new();
+    private readonly RawKeyboard _keyboard = new();
+    private readonly ForegroundWatcher _foreground = new();
+    private readonly ContextMenuStrip _menu = new();
+    private readonly NotifyIcon _icon;
+    private readonly HotkeySetting[] _hotkeys;
+    private SettingsWindow? _settingsWindow;
+
+    public TrayApplication(Action exit)
+    {
+        var settings = AppSettings.Load();
+        _exchangeRates = new ExchangeRates(settings);
+        _itemChecker = new ItemChecker(_exchangeRates.Prices, settings);
+        _well = new WellCheck(settings);
+        _expedition = new ExpeditionCheck(_exchangeRates.Prices, settings, _keyboard);
+        _hideout = new HideoutCommand(settings);
+        _genesis = new GenesisTree(settings);
+        _buffs = new BuffTimer(settings, _keyboard);
+        _hotkeys = [_exchangeRates.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
+
+        _exchangeRates.SettingsRequested += OpenSettings;
+        _menu.Items.AddRange(_exchangeRates.MenuItems);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add("Einstellungen", null, (_, _) => OpenSettings());
+        _menu.Items.Add("Beenden", null, (_, _) => exit());
+
+        _icon = new NotifyIcon
+        {
+            Icon = LoadIcon(),
+            Text = "PoE2 Helper",
+            ContextMenuStrip = _menu,
+            Visible = true,
+        };
+
+        SetInGame(GameWindow.FindActive() is not null);
+        _foreground.Changed += SetInGame;
+        var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();
+        if (warnings.Count > 0)
+            _icon.ShowBalloonTip(5000, "PoE2 Helper", string.Join('\n', warnings), ToolTipIcon.Warning);
+        _exchangeRates.Start();
+        _updates.Start();
+    }
+
+    // Außerhalb des Spiels gehören die Tasten anderen Programmen, etwa F5 zum Neuladen
+    private void SetInGame(bool isInGame)
+    {
+        _exchangeRates.SetInGame(isInGame);
+        _expedition.SetInGame(isInGame);
+        _hideout.Hotkey.SetActive(isInGame);
+        _genesis.SetInGame(isInGame);
+        _buffs.SetInGame(isInGame);
+    }
+
+    private void OpenSettings()
+    {
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(
+                _exchangeRates.Service, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _hotkeys, _buffs);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+        _settingsWindow.Activate();
+    }
+
+    private static Icon LoadIcon()
+    {
+        using var stream = typeof(TrayApplication).Assembly.GetManifestResourceStream("app.ico")!;
+        return new Icon(stream, SystemInformation.SmallIconSize);
+    }
+
+    public void Dispose()
+    {
+        _updates.Dispose();
+        _foreground.Dispose();
+        _buffs.Dispose();
+        _genesis.Dispose();
+        _hideout.Dispose();
+        _expedition.Dispose();
+        _well.Dispose();
+        _itemChecker.Dispose();
+        _exchangeRates.Dispose();
+        _keyboard.Dispose();
+        _icon.Visible = false;
+        _icon.Icon?.Dispose();
+        _icon.Dispose();
+        _menu.Dispose();
+    }
+}

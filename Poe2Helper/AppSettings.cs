@@ -1,0 +1,45 @@
+using Poe2Helper.Kurse;
+
+namespace Poe2Helper;
+
+internal sealed record Favorite(string From, string To);
+
+// Abstand zur linken oberen Ecke des Spiels in Pixeln
+internal sealed record WindowOffset(int X, int Y);
+
+internal sealed class AppSettings
+{
+    private const string FileName = "einstellungen.json";
+
+    // null = aktuelle Liga
+    public string? League { get; set; }
+    public KeyCombo Hotkey { get; set; } = KeyCombo.Default;
+    public bool IsItemCheckOn { get; set; } = true;
+    public bool IsWellOn { get; set; } = true;
+    public bool IsExpeditionOn { get; set; } = true;
+    public bool IsHideoutOn { get; set; } = true;
+    public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;
+    public bool IsGenesisOn { get; set; } = true;
+    public KeyCombo GenesisHotkey { get; set; } = KeyCombo.GenesisDefault;
+    public string? GenesisPlan { get; set; }
+    public WindowOffset? GenesisPosition { get; set; }
+    public bool IsArcaneSurgeOn { get; set; } = true;
+    public KeyCombo ManaFlaskKey { get; set; } = KeyCombo.ManaFlaskDefault;
+    public WindowOffset? BuffPosition { get; set; }
+    public List<Favorite> Favorites { get; set; } =
+    [
+        new(Orbs.Divine, Orbs.Chaos),
+        new(Orbs.Divine, Orbs.Exalted),
+        new(Orbs.Chaos, Orbs.Exalted),
+    ];
+
+    public static AppSettings Load() => Storage.Load<AppSettings>(FileName) ?? new AppSettings();
+
+    public void Save() => Storage.Save(FileName, this);
+
+    public void Change(Action change)
+    {
+        change();
+        Save();
+    }
+}

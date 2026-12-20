@@ -1,0 +1,87 @@
+namespace Poe2Helper.Kurse;
+
+internal sealed record UnitAmount(string Number, string UnitName, string? UnitImage);
+
+// Einzelpreis unter 1 Chaos, ab 1 Chaos, ab 1 Divine
+internal enum ValueTier { Low, Medium, High }
+
+// Total nur bei Stapeln, Listings nur bei Uniques
+internal sealed record ItemPrice(ValueTier Tier, UnitAmount Each, int Stack = 1, UnitAmount? Total = null, int? Listings = null);
+
+// Wert einer ganzen Belohnung, Exalted zum Vergleichen
+internal sealed record Reward(ValueTier Tier, double Exalted, UnitAmount Worth);
+
+internal sealed record UniqueOption(string Name, string? Image, ItemPrice Price);
+
+internal sealed class PriceCheck(RateService service)
+{
+    public ItemPrice? FindOnExchange(string name, int stack)
+    {
+        if (service.Rates is not { } rates || new ItemList(rates, service.Catalog).FindByName(name) is not { } item)
+            return null;
+
+        return new ItemPrice(TierOf(rates.UnitFor(item.Price.Exalted)), Worth(1), stack, stack > 1 ? Worth(stack) : null);
+
+        UnitAmount Worth(int amount)
+        {
+            var unit = rates.UnitFor(item.Id, item.Price.Exalted * amount);
+            return Amount(amount * rates.Rate(item.Id, unit), unit);
+        }
+    }
+
+    // Der Name kommt aus der Texterkennung und kann kleine Fehler haben
+    public Reward? FindReward(string name, int count)
+    {
+        if (service.Rates is not { } rates || count < 1)
+            return null;
+
+        var list = new ItemList(rates, service.Catalog);
+        var isKnownName = service.Catalog.Names.Values.Contains(name, StringComparer.OrdinalIgnoreCase);
+        if ((isKnownName ? list.FindByName(name) : list.FindSimilar(name)) is not { } item)
+            return null;
+
+        var exalted = item.Price.Exalted * count;
+        var unit = rates.UnitFor(exalted);
+        return new Reward(TierOf(unit), exalted, Amount(exalted / rates.Prices[unit].Exalted, unit));
+    }
+
+    private static ValueTier TierOf(string unit) => unit switch
+    {
+        Orbs.Divine => ValueTier.High,
+        Orbs.Chaos => ValueTier.Medium,
+        _ => ValueTier.Low,
+    };
+
+    public ItemPrice? FindUnique(string name, string baseType) =>
+        service.Uniques?.Prices.FirstOrDefault(u => u.Name == name && u.BaseType == baseType) is { } unique
+            ? Describe(unique)
+            : null;
+
+    // Unidentifiziert steht nur der Basistyp im Text, mehrere Uniques können passen
+    public IReadOnlyList<UniqueOption> FindUnidentified(string baseType) =>
+        service.Uniques?.Prices
+            .Where(u => u.BaseType == baseType)
+            .OrderByDescending(u => u.Divine)
+            .Select(u => new UniqueOption(u.Name, u.Image, Describe(u)))
+            .ToList() ?? [];
+
+    private ItemPrice Describe(UniquePrice unique)
+    {
+        if (unique.Divine >= 1 || service.Rates is not { } rates)
+            return Create(unique.Divine >= 1 ? ValueTier.High : ValueTier.Low, unique.Divine, Orbs.Divine);
+
+        var chaos = unique.Divine * rates.Rate(Orbs.Divine, Orbs.Chaos);
+        return chaos >= 1
+            ? Create(ValueTier.Medium, chaos, Orbs.Chaos)
+            : Create(ValueTier.Low, unique.Divine * rates.Rate(Orbs.Divine, Orbs.Exalted), Orbs.Exalted);
+
+        ItemPrice Create(ValueTier tier, double value, string unit) =>
+            new(tier, Amount(value, unit), Listings: unique.Listings);
+    }
+
+    private UnitAmount Amount(double value, string unit)
+    {
+        var name = service.Catalog.Names.GetValueOrDefault(unit, "");
+        return new UnitAmount(NumberText.Rate(value), name, service.Catalog.Kinds.GetValueOrDefault(name)?.Image);
+    }
+}
