@@ -5,7 +5,6 @@ namespace Poe2Helper.Affixes;
 // Zeigt nach Strg+C auf einem Rare oder Magic, welche Affixe mit welchem Orb noch kommen können.
 internal sealed class AffixCheck : IDisposable
 {
-    private readonly ClipboardWatcher _clipboard = new();
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
     private readonly AffixWindow _window;
     private readonly Func<string, bool> _isForWell;
@@ -14,7 +13,7 @@ internal sealed class AffixCheck : IDisposable
 
     public OnOffSetting OnOff { get; }
 
-    public AffixCheck(PriceCheck prices, AppSettings settings, Func<string, bool> isForWell)
+    public AffixCheck(PriceCheck prices, AppSettings settings, CheckKey key, Func<string, bool> isForWell)
     {
         _isForWell = isForWell;
         _window = new AffixWindow(prices, settings);
@@ -22,12 +21,11 @@ internal sealed class AffixCheck : IDisposable
         OnOff = new OnOffSetting(settings.IsAffixesOn, isOn => settings.Change(() => settings.IsAffixesOn = isOn));
         OnOff.Changed += () =>
         {
-            _clipboard.SetActive(OnOff.IsOn);
             if (!OnOff.IsOn)
                 SetOpen(false);
         };
-        _clipboard.SetActive(OnOff.IsOn);
-        _clipboard.TextCopied += Check;
+        key.Use(OnOff);
+        key.Copied += Check;
         _pools.Start();
     }
 
@@ -39,9 +37,9 @@ internal sealed class AffixCheck : IDisposable
         Update();
     }
 
-    private void Check(string text)
+    private void Check(string? text)
     {
-        if (GameWindow.FindActive() is null || _isForWell(text) || AffixItem.Parse(text, _pools.Catalog) is not { } item)
+        if (!OnOff.IsOn || text is null || GameWindow.FindActive() is null || _isForWell(text) || AffixItem.Parse(text, _pools.Catalog) is not { } item)
             return;
         _window.ShowItem(item);
         SetOpen(true);
@@ -65,7 +63,6 @@ internal sealed class AffixCheck : IDisposable
 
     public void Dispose()
     {
-        _clipboard.Dispose();
         _pools.Dispose();
     }
 }

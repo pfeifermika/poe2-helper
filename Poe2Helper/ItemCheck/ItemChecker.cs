@@ -5,23 +5,21 @@ namespace Poe2Helper.ItemCheck;
 internal sealed class ItemChecker : IDisposable
 {
     private readonly ResultPopup _popup = new();
-    private readonly ClipboardWatcher _clipboard = new();
     private readonly PriceCheck _prices;
 
     public OnOffSetting OnOff { get; }
 
-    public ItemChecker(PriceCheck prices, AppSettings settings)
+    public ItemChecker(PriceCheck prices, AppSettings settings, CheckKey key)
     {
         _prices = prices;
         OnOff = new OnOffSetting(settings.IsItemCheckOn, isOn => settings.Change(() => settings.IsItemCheckOn = isOn));
-        OnOff.Changed += () => _clipboard.SetActive(OnOff.IsOn);
-        _clipboard.SetActive(OnOff.IsOn);
-        _clipboard.TextCopied += Check;
+        key.Use(OnOff);
+        key.Copied += Check;
     }
 
-    private void Check(string text)
+    private void Check(string? text)
     {
-        if (GameWindow.FindActive() is null || Item.Parse(text) is not { } item)
+        if (!OnOff.IsOn || text is null || GameWindow.FindActive() is null || Item.Parse(text) is not { } item)
             return;
 
         if (item.Rarity == "Unique" && item.Identified)
@@ -52,7 +50,6 @@ internal sealed class ItemChecker : IDisposable
 
     public void Dispose()
     {
-        _clipboard.Dispose();
         _popup.Dispose();
     }
 }

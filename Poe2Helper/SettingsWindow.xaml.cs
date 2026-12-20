@@ -16,35 +16,32 @@ internal sealed partial class SettingsWindow : Window
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
     private static readonly Duration ProgressStep = TimeSpan.FromMilliseconds(150);
-    private static readonly KeyCombo CopyCombo = new(ModifierKeys.Control, Key.C);
-
     private readonly RateService _rates;
     private readonly BuffTimer _buffs;
     private readonly AppUpdates _updates;
     private readonly List<HotkeyRow> _keys;
+    private readonly HotkeyRow _checkRow;
+    private readonly OnOffSetting[] _checks;
     private HotkeyRow? _recording;
     private bool _isShowingLeagues;
 
     public SettingsWindow(
-        RateService rates, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
+        RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
         HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
         _rates = rates;
         _buffs = buffs;
         _updates = updates;
-        Switches.ItemsSource = new[]
-        {
-            new SwitchRow("Item-Check", CopyCombo.ToString(), itemCheck),
-            new SwitchRow("Affixe", CopyCombo.ToString(), affixes),
-            new SwitchRow("Well of Souls", CopyCombo.ToString(), well),
-            new SwitchRow("Expedition", CopyCombo.ToString(), expedition),
-        };
+        _checks = [itemCheck, affixes, well, expedition];
         var hotkeyRows = hotkeys.Select(hotkey => new HotkeyRow(hotkey)).ToList();
         var buffRow = new HotkeyRow(buffs.Key);
         var rateRow = new HotkeyRow(rateKey, "Öffnen");
-        _keys = [rateRow, .. hotkeyRows, buffRow];
+        _checkRow = new HotkeyRow(checkKey);
+        _keys = [rateRow, _checkRow, .. hotkeyRows, buffRow];
         RateKey.Content = rateRow;
+        CheckKeyRow.Content = _checkRow;
+        ShowSwitches();
         Hotkeys.ItemsSource = hotkeyRows;
         BuffKey.Content = buffRow;
         BuffChoice.IsChecked = buffs.OnOff.IsOn;
@@ -55,6 +52,18 @@ internal sealed partial class SettingsWindow : Window
         ShowUpdate();
         _rates.Changed += ShowLeagues;
         ShowLeagues();
+    }
+
+    private void ShowSwitches()
+    {
+        var key = _checkRow.Setting.Combo.ToString();
+        Switches.ItemsSource = new[]
+        {
+            new SwitchRow("Item-Check", key, _checks[0]),
+            new SwitchRow("Affixe", key, _checks[1]),
+            new SwitchRow("Well of Souls", key, _checks[2]),
+            new SwitchRow("Expedition", key, _checks[3]),
+        };
     }
 
     private void ShowLeagues()
@@ -158,11 +167,15 @@ internal sealed partial class SettingsWindow : Window
         {
             return "Bitte mit Strg oder Alt kombinieren.";
         }
-        if (combo == CopyCombo)
-            return $"{combo} gehört zum Item-Check.";
+        if (combo == CheckKey.GameCopy && row != _checkRow)
+            return $"{combo} gehört zum Kopieren im Spiel.";
         if (_keys.Find(other => other != row && other.Setting.Combo == combo) is { } owner)
             return $"{combo} gehört schon zu {owner.Name}.";
-        return row.Setting.TryChange(combo) ? null : $"{combo} ist schon belegt.";
+        if (!row.Setting.TryChange(combo))
+            return $"{combo} ist schon belegt.";
+        if (row == _checkRow)
+            ShowSwitches();
+        return null;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

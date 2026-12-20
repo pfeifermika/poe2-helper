@@ -225,6 +225,7 @@
         <TextBlock Text="Helfer" Style="{StaticResource SectionTitle}" />
         <Border Style="{StaticResource Section}">
             <StackPanel Style="{StaticResource SectionRows}">
+                <ContentControl x:Name="CheckKeyRow" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
                 <ItemsControl x:Name="Switches" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
                 <ItemsControl x:Name="Hotkeys" Focusable="False" ItemTemplate="{StaticResource KeyRow}" />
             </StackPanel>

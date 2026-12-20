@@ -10,8 +10,8 @@ namespace Poe2Helper.WellOfSouls;
 internal sealed partial class WellCheck : IDisposable
 {
     private const int TextZoom = 2;
+    private const int HideMs = 50;
 
-    private readonly ClipboardWatcher _clipboard = new();
     private readonly OnlineCatalog<ModCatalog> _mods = new("WellOfSouls/mods.json", "well-mods.json");
     private readonly ModTiers _tiers;
     private readonly TextScanner _scanner = new();
@@ -21,13 +21,12 @@ internal sealed partial class WellCheck : IDisposable
 
     public OnOffSetting OnOff { get; }
 
-    public WellCheck(AppSettings settings)
+    public WellCheck(AppSettings settings, CheckKey key)
     {
         _tiers = new ModTiers(_mods);
         OnOff = new OnOffSetting(settings.IsWellOn, isOn => settings.Change(() => settings.IsWellOn = isOn));
-        OnOff.Changed += () => _clipboard.SetActive(OnOff.IsOn);
-        _clipboard.SetActive(OnOff.IsOn);
-        _clipboard.TextCopied += Check;
+        key.Use(OnOff);
+        key.Copied += Check;
         _mods.Start();
     }
 
@@ -36,9 +35,9 @@ internal sealed partial class WellCheck : IDisposable
         OnOff.IsOn && HiddenModPattern().IsMatch(text) && GameWindow.FindActive() is { } game
         && new WellLayout(game).Item.Contains(Cursor.Position);
 
-    private async void Check(string text)
+    private async void Check(string? text)
     {
-        if (_isScanning || !IsMeant(text) || Item.Parse(text) is not { } item || GameWindow.FindActive() is not { } game)
+        if (_isScanning || text is null || !IsMeant(text) || Item.Parse(text) is not { } item || GameWindow.FindActive() is not { } game)
             return;
         var kinds = HiddenModPattern().Matches(text).Select(match => match.Groups["kind"].Value).ToHashSet();
         var layout = new WellLayout(game);
@@ -68,7 +67,21 @@ internal sealed partial class WellCheck : IDisposable
     private async Task<IReadOnlyList<string>> ReadAsync(IReadOnlyList<Rectangle> options)
     {
         var area = options.Aggregate(Rectangle.Union);
-        using var image = ScreenCapture.Take(area);
+        // Fenster der App über den Optionen gehen für das Bild kurz weg
+        var covering = SideWindow.HideOver(area);
+        Bitmap image;
+        try
+        {
+            if (covering.Count > 0)
+                await Task.Delay(HideMs);
+            image = ScreenCapture.Take(area);
+        }
+        finally
+        {
+            foreach (var window in covering)
+                window.Show();
+        }
+        using var taken = image;
         var texts = new List<string>();
         foreach (var option in options)
         {
@@ -82,7 +95,6 @@ internal sealed partial class WellCheck : IDisposable
     public void Dispose()
     {
         _mods.Dispose();
-        _clipboard.Dispose();
         _overlay.Dispose();
         _note.Dispose();
     }

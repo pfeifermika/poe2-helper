@@ -16,6 +16,7 @@ internal sealed class AppSettings
     // null = aktuelle Liga
     public string? League { get; set; }
     public KeyCombo Hotkey { get; set; } = KeyCombo.Default;
+    public KeyCombo CheckHotkey { get; set; } = CheckKey.GameCopy;
     public bool IsItemCheckOn { get; set; } = true;
     public bool IsWellOn { get; set; } = true;
     public bool IsExpeditionOn { get; set; } = true;

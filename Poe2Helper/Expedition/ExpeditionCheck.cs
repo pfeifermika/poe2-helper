@@ -1,77 +1,44 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Text.RegularExpressions;
-using System.Windows.Forms;
 using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Expedition;
 
-// Zeigt nach Strg+C die Werte der Belohnungen, wenn das Spiel dabei keinen Text kopiert hat.
+// Zeigt die Werte der Belohnungen, wenn das Spiel beim Prüfen kein Item kopiert hat.
 internal sealed partial class ExpeditionCheck : IDisposable
 {
-    // So lange bekommt das Spiel, um ein Item zu kopieren
-    private const int CopyWaitMs = 200;
     private const int HideMs = 50;
 
     private readonly PriceCheck _prices;
-    private readonly RawKeyboard _keyboard;
-    private readonly ClipboardWatcher _clipboard = new();
     private readonly TextScanner _scanner = new();
     private readonly RewardOverlay _overlay = new();
     private readonly ResultPopup _note = new();
-    private bool _isInGame;
-    private bool _isActive;
-    private bool _hasCopied;
     private bool _isScanning;
 
     public OnOffSetting OnOff { get; }
 
-    public ExpeditionCheck(PriceCheck prices, AppSettings settings, RawKeyboard keyboard)
+    public ExpeditionCheck(PriceCheck prices, AppSettings settings, CheckKey key)
     {
         _prices = prices;
-        _keyboard = keyboard;
         OnOff = new OnOffSetting(settings.IsExpeditionOn, isOn => settings.Change(() => settings.IsExpeditionOn = isOn));
-        OnOff.Changed += Apply;
-        _clipboard.TextCopied += _ => _hasCopied = true;
-    }
-
-    public void SetInGame(bool isInGame)
-    {
-        _isInGame = isInGame;
-        Apply();
-    }
-
-    private void Apply() => SetActive(_isInGame && OnOff.IsOn);
-
-    private void SetActive(bool isActive)
-    {
-        if (_isActive == isActive)
-            return;
-        _isActive = isActive;
-        _clipboard.SetActive(isActive);
-        if (isActive)
-            _keyboard.Pressed += Check;
-        else
-            _keyboard.Pressed -= Check;
-    }
-
-    private void Check(Keys key)
-    {
-        if (key == Keys.C && _keyboard.IsDown(Keys.ControlKey))
-            Scan();
+        key.Use(OnOff);
+        key.Copied += text =>
+        {
+            if (text is null)
+                Scan();
+        };
     }
 
     private async void Scan()
     {
-        if (_isScanning)
+        if (_isScanning || !OnOff.IsOn)
             return;
 
         _isScanning = true;
         try
         {
-            _hasCopied = false;
-            await Task.Delay(CopyWaitMs);
-            if (_hasCopied || !_isActive || GameWindow.FindActive() is not { } game)
+            if (GameWindow.FindActive() is not { } game)
                 return;
             if (!_scanner.IsAvailable)
             {
@@ -79,14 +46,25 @@ internal sealed partial class ExpeditionCheck : IDisposable
                 return;
             }
 
-            // Eigene Preise dürfen nicht mit aufs Bild
-            if (_overlay.Visible || _note.Visible)
+            // Eigene Preise und Fenster dürfen nicht mit aufs Bild
+            var area = PanelArea(game);
+            var covering = SideWindow.HideOver(area);
+            List<RewardRow> rows;
+            try
             {
-                _overlay.HidePopup();
-                _note.HidePopup();
-                await Task.Delay(HideMs);
+                if (_overlay.Visible || _note.Visible || covering.Count > 0)
+                {
+                    _overlay.HidePopup();
+                    _note.HidePopup();
+                    await Task.Delay(HideMs);
+                }
+                rows = FindRows(await _scanner.ReadAsync(area), game.Height);
             }
-            var rows = FindRows(await _scanner.ReadAsync(PanelArea(game)), game.Height);
+            finally
+            {
+                foreach (var window in covering)
+                    window.Show();
+            }
             // Ohne Meldung, denn auch ein Strg+C neben ein Item landet hier
             if (rows.Count > 0)
                 _overlay.ShowRewards(rows);
@@ -118,13 +96,15 @@ internal sealed partial class ExpeditionCheck : IDisposable
             return [];
 
         var right = edges.MaxBy(edge => (edges.Count(other => Math.Abs(other - edge) <= tolerance), edge));
-        var rows = lines
+        var found = lines
             .Select(line => line.Where(word => word.Area.Right <= right + tolerance).ToList())
             .Where(words => words.Any(word => word.Area.Right >= right - tolerance))
-            .Select(words => new RewardRow(
-                words.Select(word => word.Area).Aggregate(Rectangle.Union),
-                FindReward(string.Join(' ', words.Select(word => word.Text)))))
+            .Select(words => (Area: words.Select(word => word.Area).Aggregate(Rectangle.Union), Text: string.Join(' ', words.Select(word => word.Text))))
             .ToList();
+        // Belohnungen stehen immer mit Anzahl da, Listen wie im Currency Exchange nicht
+        if (!found.Any(row => CountPattern().IsMatch(row.Text)))
+            return [];
+        var rows = found.Select(row => new RewardRow(row.Area, FindReward(row.Text))).ToList();
         return rows.Any(row => row.Reward is not null) ? rows : [];
     }
 
@@ -138,8 +118,6 @@ internal sealed partial class ExpeditionCheck : IDisposable
 
     public void Dispose()
     {
-        SetActive(false);
-        _clipboard.Dispose();
         _overlay.Dispose();
         _note.Dispose();
     }
