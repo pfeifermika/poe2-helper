@@ -15,6 +15,7 @@ internal sealed partial class AffixWindow : SideWindow
     private const double FullHeight = 860;
     private const double SmallestWidth = 500;
     private const double SmallestHeight = 420;
+    private const double SmallestOrbWidth = 90;
     private const double ScreenMargin = 40;
 
     private readonly PriceCheck _prices;
@@ -30,6 +31,7 @@ internal sealed partial class AffixWindow : SideWindow
     private int _strength;
     private string? _omen;
     private string? _lord;
+    private (string, string, int?)? _marked;
     private SpecialMod? _essence;
     private string? _openMod;
 
@@ -66,6 +68,7 @@ internal sealed partial class AffixWindow : SideWindow
     protected override Size Resize(double width, double height)
     {
         Width = Math.Clamp(width, SmallestWidth, _maxWidth);
+        OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
         if (!double.IsNaN(Body.Height))
             Body.Height = _height = Math.Clamp(height, SmallestHeight, _maxHeight);
         return new Size(Width, _height);
@@ -91,6 +94,7 @@ internal sealed partial class AffixWindow : SideWindow
         {
             _added = [];
             _openMod = null;
+            _marked = null;
         }
         _item = item;
 
@@ -102,9 +106,13 @@ internal sealed partial class AffixWindow : SideWindow
         Refresh();
     }
 
-    private static bool IsUsable(AffixItem item, CraftingOrb orb) => orb.Effect == OrbEffect.Essence
-        ? CraftingOrbs.EssencesFor(item).Any(essence => AffixOdds.Calculate(item, orb, 0, null, essence).Problem is null)
-        : AffixOdds.Calculate(item, orb, 0, null, null).Problem is null;
+    private static bool IsUsable(AffixItem item, CraftingOrb orb) => orb.Effect switch
+    {
+        OrbEffect.Essence => CraftingOrbs.EssencesFor(item).Any(essence => AffixOdds.Calculate(item, orb, 0, null, essence).Problem is null),
+        OrbEffect.Reforge or OrbEffect.Bloodmark => item.Affixes.Any(affix =>
+            CraftingOrbs.CanMark(orb, affix) && AffixOdds.Calculate(item, orb, 0, null, null, null, affix).Problem is null),
+        _ => AffixOdds.Calculate(item, orb, 0, null, null).Problem is null,
+    };
 
     private void Refresh()
     {
@@ -122,10 +130,11 @@ internal sealed partial class AffixWindow : SideWindow
             .Where(essence => current.Effect != OrbEffect.Essence || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
             .ToList();
         _essence = essences.FirstOrDefault(mod => mod.Source == _essence?.Source && mod.Text == _essence?.Text) ?? essences.FirstOrDefault();
-        var outcome = AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence, lord?.Label);
+        var marked = item.Affixes.FirstOrDefault(affix => affix.Identity == _marked && CraftingOrbs.CanMark(current, affix));
+        var outcome = AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence, lord?.Label, marked);
 
-        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome);
-        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome);
+        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, current, marked);
+        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome, current, marked);
         Rows.Children.Clear();
         if (item.Lock is null)
         {
@@ -145,7 +154,7 @@ internal sealed partial class AffixWindow : SideWindow
         Body.Height = isDone || item.Lock is not null ? double.NaN : _height;
     }
 
-    private void ShowSlots(StackPanel area, string kind, AffixItem item, Outcome outcome)
+    private void ShowSlots(StackPanel area, string kind, AffixItem item, Outcome outcome, CraftingOrb current, ItemAffix? marked)
     {
         area.Children.Clear();
         area.Children.Add(new TextBlock { Text = kind, FontSize = 15, Foreground = Find("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) });
@@ -158,13 +167,25 @@ internal sealed partial class AffixWindow : SideWindow
             if (affix.Tier is { } tier)
                 AddRight(content, CreateNumber($"T{tier}", "MutedBrush", 16));
             content.Children.Add(CreateText(affix.Name, 16));
-            area.Children.Add(new Border
+            var slot = new Border
             {
                 Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(4),
                 Background = Find("SurfaceBrush"), BorderThickness = new Thickness(1),
-                BorderBrush = _added.Contains(affix.Identity) ? Find("AccentBrush") : Brushes.Transparent,
+                BorderBrush = ReferenceEquals(affix, marked) ? Find("LossBrush")
+                    : _added.Contains(affix.Identity) ? Find("AccentBrush") : Brushes.Transparent,
                 ToolTip = affix.Text, Child = content,
-            });
+            };
+            if (CraftingOrbs.CanMark(current, affix))
+            {
+                slot.Cursor = System.Windows.Input.Cursors.Hand;
+                slot.MouseLeftButtonDown += (_, e) =>
+                {
+                    e.Handled = true;
+                    _marked = ReferenceEquals(affix, marked) ? null : affix.Identity;
+                    Refresh();
+                };
+            }
+            area.Children.Add(slot);
         }
         for (var i = affixes.Count; i < item.SlotsFor(kind, item.IsMagic); i++)
         {
@@ -174,6 +195,14 @@ internal sealed partial class AffixWindow : SideWindow
             var frame = new Rectangle { Stroke = Find("BorderLineBrush"), StrokeDashArray = [4, 3], RadiusX = 4, RadiusY = 4 };
             area.Children.Add(new Grid { Height = 34, Margin = new Thickness(0, 0, 0, 4), Children = { frame, label } });
         }
+    }
+
+    // Passen nicht alle Orbs in eine Zeile, gleichmäßig auf mehrere verteilen
+    private int OrbColumns(int count)
+    {
+        var fit = Math.Max(1, (int)((Width - 32) / SmallestOrbWidth));
+        var rows = (int)Math.Ceiling(count / (double)fit);
+        return Math.Max(1, (int)Math.Ceiling(count / (double)Math.Max(1, rows)));
     }
 
     private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
@@ -198,6 +227,7 @@ internal sealed partial class AffixWindow : SideWindow
             AutomationProperties.SetName(button, orb.Label);
             OrbRow.Children.Add(button);
         }
+        OrbRow.Columns = OrbColumns(orbs.Count);
 
         var used = strength?.Item ?? _essence?.Source ?? "";
         Strengths.Children.Clear();

@@ -167,7 +167,7 @@
             </Grid>
             <Border x:Name="Choices" DockPanel.Dock="Top" Padding="16,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
                 <StackPanel>
-                    <UniformGrid x:Name="OrbRow" Rows="1" Margin="-2,0" />
+                    <UniformGrid x:Name="OrbRow" Margin="-2,0" />
                     <DockPanel Margin="0,10,0,0" MinHeight="38">
                         <StackPanel x:Name="Cost" DockPanel.Dock="Right" Margin="14,0,0,0" Orientation="Horizontal" />
                         <StackPanel x:Name="Strengths" VerticalAlignment="Center" />

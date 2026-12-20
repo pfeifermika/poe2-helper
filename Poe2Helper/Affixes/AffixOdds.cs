@@ -25,7 +25,8 @@ internal static class AffixOdds
         public double Total { get; } = Mods.Sum(entry => entry.Tiers.Sum(tier => tier.Weight ?? 0));
     }
 
-    public static Outcome Calculate(AffixItem item, CraftingOrb orb, int minLevel, OrbOmen? omen, SpecialMod? essence, string? lord = null)
+    public static Outcome Calculate(
+        AffixItem item, CraftingOrb orb, int minLevel, OrbOmen? omen, SpecialMod? essence, string? lord = null, ItemAffix? marked = null)
     {
         if (item.Lock is { } reason)
             return Outcome.Fail(reason);
@@ -37,6 +38,9 @@ internal static class AffixOdds
             OrbEffect.Essence when item.IsMagic => FreeKinds(item, item.Affixes, false, essence.Kind).Count > 0
                 ? Success([])
                 : Outcome.Fail($"Alle {essence.Kind}-Plätze sind belegt."),
+            OrbEffect.Reforge or OrbEffect.Bloodmark when marked is null => Outcome.Fail("Wähle oben den Mod, der weg soll."),
+            OrbEffect.Reforge => Reforge(item, minLevel, marked!),
+            OrbEffect.Bloodmark => Bloodmark(item, marked!),
             _ => Remove(item, orb.Effect, minLevel, omen, essence),
         };
     }
@@ -103,6 +107,32 @@ internal static class AffixOdds
             losses[affix] = chance;
         return new Outcome(null, Combine(draws.Select(entry => (chance, entry.Draw)).ToList()), losses);
     }
+
+    // Am Reforging Bench wird aus dem markierten Mod ein neuer auf derselben Seite
+    private static Outcome Reforge(AffixItem item, int minLevel, ItemAffix marked)
+    {
+        var rest = item.Affixes.Where(affix => !ReferenceEquals(affix, marked)).ToList();
+        var mods = Combine([(1, DrawFrom(item, rest, [marked.Kind], minLevel))]);
+        return mods.Count == 0 ? Outcome.Fail(NothingFits) : Replacing(marked, mods);
+    }
+
+    // Laut Guides sind alle Mods des Bloodvial gleich wahrscheinlich, Gewichte sind nicht bekannt
+    private static Outcome Bloodmark(AffixItem item, ItemAffix marked)
+    {
+        var taken = item.Affixes.Where(affix => !ReferenceEquals(affix, marked)).SelectMany(affix => affix.Groups).ToHashSet();
+        var blood = item.Pool.Specials
+            .Where(mod => mod.Source == SpecialMod.BloodSource && mod.Level <= item.Level && !mod.Groups.Any(taken.Contains))
+            .ToList();
+        if (blood.Count == 0)
+            return Outcome.Fail(NothingFits);
+        var chance = 1.0 / blood.Count;
+        return Replacing(marked, blood.OrderBy(mod => mod.Name, StringComparer.Ordinal)
+            .Select(mod => new ModOdds(mod.Name, mod.Kind, chance, [new TierOdds(new PoolTier(1, mod.Level, null, mod.Text), true, chance)]))
+            .ToList());
+    }
+
+    private static Outcome Replacing(ItemAffix marked, IReadOnlyList<ModOdds> mods) =>
+        new(null, mods, new Dictionary<ItemAffix, double>(ReferenceEqualityComparer.Instance) { [marked] = 1 });
 
     private static bool IsOn(AffixItem item, SpecialMod mod)
     {

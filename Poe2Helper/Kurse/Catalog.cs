@@ -45,6 +45,7 @@ internal static class CatalogSource
         ("Expedition", "Expedition"),
         ("Abyss", "Abyss"),
         ("Verisium", "Verisium"),
+        ("Forgemarks", "Forgemarks"),
     ];
 
     public static readonly IReadOnlyList<string> Categories = [.. Types.Select(t => t.Category), Catalog.OtherCategory];

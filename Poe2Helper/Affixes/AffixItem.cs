@@ -13,9 +13,12 @@ internal static class AffixKind
 
 // Level und Groups fehlen, wenn der Mod noch verborgen oder unbekannt ist
 internal sealed record ItemAffix(
-    string Kind, string Name, string Text, int? Tier, int? Level, IReadOnlyList<string> Groups, bool IsFractured)
+    string Kind, string Name, string Text, int? Tier, int? Level, IReadOnlyList<string> Groups, bool IsFractured,
+    string? Source = null)
 {
     public (string, string, int?) Identity => (Kind, Name, Tier);
+
+    public bool IsBlood => Source == SpecialMod.BloodSource;
 }
 
 // Ein kopiertes Rare oder Magic mit seinen Affixen
@@ -89,7 +92,7 @@ internal sealed partial record AffixItem(
         return affixes;
     }
 
-    private sealed record KnownText(string Name, int? Tier, int Level, string[] Groups, string Letters);
+    private sealed record KnownText(string Name, int? Tier, int Level, string[] Groups, string Letters, string? Source = null);
 
     private static ItemAffix Identify(AffixPool pool, string kind, int? tier, List<string> lines, bool isFractured)
     {
@@ -97,7 +100,7 @@ internal sealed partial record AffixItem(
         var known = pool.Mods.Where(mod => mod.Kind == kind)
             .SelectMany(mod => mod.Tiers.Select(t => new KnownText(mod.Name, t.Tier, t.Level, mod.Groups, LettersOf(t.Text.Split(" / ")))))
             .Concat(pool.Specials.Where(mod => mod.Kind == kind)
-                .Select(mod => new KnownText(mod.Name, mod.Tier, mod.Level, mod.Groups, LettersOf(mod.Text.Split(" / ")))))
+                .Select(mod => new KnownText(mod.Name, mod.Tier, mod.Level, mod.Groups, LettersOf(mod.Text.Split(" / ")), mod.Source)))
             .ToList();
 
         var matches = known.Where(entry => entry.Letters == letters).ToList();
@@ -110,7 +113,8 @@ internal sealed partial record AffixItem(
         var match = matches.FirstOrDefault(entry => entry.Tier == tier) ?? matches.FirstOrDefault();
         var text = string.Join('\n', lines);
         return new ItemAffix(
-            kind, match?.Name ?? RangePattern().Replace(string.Join(", ", lines), ""), text, tier, match?.Level, match?.Groups ?? [], isFractured);
+            kind, match?.Name ?? RangePattern().Replace(string.Join(", ", lines), ""), text, tier, match?.Level, match?.Groups ?? [], isFractured,
+            match?.Source);
     }
 
     // Die Reihenfolge der Zeilen weicht in den Daten teils vom Spiel ab

@@ -1,6 +1,6 @@
 namespace Poe2Helper.Affixes;
 
-internal enum OrbEffect { Add, Upgrade, Swap, Remove, Desecrate, Essence }
+internal enum OrbEffect { Add, Upgrade, Swap, Remove, Desecrate, Essence, Reforge, Bloodmark }
 
 internal sealed record OrbStrength(string Label, string Item, int MinLevel = 0);
 
@@ -39,7 +39,54 @@ internal static class CraftingOrbs
         List<CraftingOrb> orbs = item.IsMagic ? [Augmentation, Regal, Annulment] : [Exalted, Chaos, Annulment, BoneFor(item.Pool.Class)];
         if (EssencesFor(item).Count > 0)
             orbs.Add(new CraftingOrb("Essence", OrbEffect.Essence, [], item.IsMagic ? [] : OmensOf("Crystallisation")));
+        // Items mit Fractured Mod nimmt der Reforging Bench nicht
+        if (item.Affixes.Count > 0 && !item.Affixes.Any(affix => affix.IsFractured))
+            orbs.Add(new CraftingOrb("Forgemark", OrbEffect.Reforge, ForgemarksFor(item.Pool.Class), []));
+        if (BloodvialFor(item) is { } vial)
+            orbs.Add(vial);
         return orbs;
+    }
+
+    // Welche Mods eine Seite markieren darf
+    public static bool CanMark(CraftingOrb orb, ItemAffix affix) => orb.Effect switch
+    {
+        OrbEffect.Reforge => !affix.IsFractured,
+        OrbEffect.Bloodmark => affix.Kind == AffixKind.Suffix && !affix.IsFractured,
+        _ => false,
+    };
+
+    private static bool IsArmour(string itemClass) => itemClass is
+        "Body Armour" or "Helmet" or "Gloves" or "Boots" or "Focus" or "Buckler" or "CrestShield" or "Targe" or "TowerShield";
+
+    private static List<OrbStrength> ForgemarksFor(string itemClass)
+    {
+        if (itemClass == "Jewel")
+            return [new("", "Raw Bloodstone")];
+        var (normal, greater, perfect) = itemClass switch
+        {
+            "Amulet" or "Ring" => ("Vermilion Gold", "Auric Gold", "Eternal Gold"),
+            "Belt" => ("Scarlet Hide", "Incurable Hide", "Undying Hide"),
+            _ when IsArmour(itemClass) => ("Scarlet Hide", "Incurable Hide", "Undying Hide"),
+            _ => ("Crimson Iron", "Sanguine Iron", "Sovereign Iron"),
+        };
+        return [new("Normal", normal), new("Greater", greater, 35), new("Perfect", perfect, 50)];
+    }
+
+    // Nur ein Bloodmark pro Item, er ersetzt ein Suffix
+    private static CraftingOrb? BloodvialFor(AffixItem item)
+    {
+        var blood = item.Pool.Specials.Where(mod => mod.Source == SpecialMod.BloodSource).ToList();
+        if (blood.Count == 0 || item.Level < blood.Min(mod => mod.Level) || item.Affixes.Any(affix => affix.IsBlood)
+            || !item.Affixes.Any(affix => affix.Kind == AffixKind.Suffix && !affix.IsFractured))
+            return null;
+        var vial = item.Pool.Class switch
+        {
+            "Amulet" or "Ring" => "Bloodvial of Rithva",
+            "Belt" => "Bloodvial of Sevira",
+            _ when IsArmour(item.Pool.Class) => "Bloodvial of Eldra",
+            _ => "Bloodvial of Komaki",
+        };
+        return new CraftingOrb("Bloodvial", OrbEffect.Bloodmark, [new("", vial)], []);
     }
 
     // Auf Magics nur die Greater, die kleineren bringen denselben Mod schlechter

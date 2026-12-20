@@ -134,9 +134,10 @@ def build_pool(mods, base, weights, essences):
             ladders[mod["Kind"], mod["type"]].append(mod)
         elif mod["domain"] == "desecrated" and can_spawn(mod, tags):
             specials.append(special(mod, "Bone"))
+        elif mod["domain"] == "conquerors" and can_spawn(mod, tags):
+            specials.append(special(mod, "Blood"))
         elif (mod["domain"] == base["domain"] and can_spawn(mod, tags.union(OTHER_TAGS))
-              or mod["domain"] == "desecrated" and tags & BREACH_ITEMS and can_spawn(mod, tags | {BREACH_TAG})
-              or mod["domain"] == "conquerors" and can_spawn(mod, tags)):
+              or mod["domain"] == "desecrated" and tags & BREACH_ITEMS and can_spawn(mod, tags | {BREACH_TAG})):
             specials.append(special(mod, "Other"))
 
     pool, tier_of = [], {}
