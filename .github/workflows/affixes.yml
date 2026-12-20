@@ -1,0 +1,28 @@
+name: Affix-Daten
+
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mods
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      FILE: Poe2Helper/Affixes/pools.json
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aus RePoE und poe2db bauen
+        run: python3 tools/affix_pools.py
+      - name: Änderungen übernehmen
+        run: |
+          git diff --quiet -- "$FILE" && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(affixes): update pools to $(jq -r .Version "$FILE")" -- "$FILE"
+          git push
