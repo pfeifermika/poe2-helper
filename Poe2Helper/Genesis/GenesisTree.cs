@@ -1,20 +1,13 @@
-using System.Windows.Forms;
-using System.Windows.Threading;
-
 namespace Poe2Helper.Genesis;
 
 internal sealed class GenesisTree : IDisposable
 {
-    private const int EscapeCheckMs = 30;
-
     private readonly GenesisWindow _window;
     private readonly GameLog _log = new();
     private readonly OnOffSetting _onOff;
-    private readonly DispatcherTimer _escapeTimer = new() { Interval = TimeSpan.FromMilliseconds(EscapeCheckMs) };
     private bool _isInGame;
     private bool _isOpen;
     private bool _isMuted;
-    private bool _wasEscapeDown;
 
     public HotkeySetting Hotkey { get; }
 
@@ -31,18 +24,16 @@ internal sealed class GenesisTree : IDisposable
         Hotkey = new HotkeySetting("Genesis Tree", settings.GenesisHotkey,
             combo => settings.Change(() => settings.GenesisHotkey = combo), _onOff);
         Hotkey.Pressed += Toggle;
-        _escapeTimer.Tick += (_, _) => CheckEscape();
+        _window.CloseRequested += Toggle;
         _log.TreeOpened += () =>
         {
             if (!_isMuted)
                 SetOpen(true);
         };
-        _log.AreaChanged += () =>
-        {
-            _isMuted = false;
-            SetOpen(false);
-        };
+        _log.AreaChanged += () => _isMuted = false;
     }
+
+    public bool IsWindow(IntPtr window) => _window.IsHandle(window);
 
     public void SetInGame(bool isInGame)
     {
@@ -70,33 +61,13 @@ internal sealed class GenesisTree : IDisposable
     private void Update()
     {
         if (_isOpen && _isInGame && GameWindow.FindActive() is { } game)
-        {
             _window.ShowOver(game);
-            _wasEscapeDown = IsEscapeDown();
-            _escapeTimer.Start();
-        }
-        else
-        {
-            _escapeTimer.Stop();
-            if (_window.IsVisible)
-                _window.Hide();
-        }
+        else if (_window.IsVisible)
+            _window.Hide();
     }
-
-    // Esc schließt im Spiel den Baum, das Fenster geht mit zu
-    private void CheckEscape()
-    {
-        var isDown = IsEscapeDown();
-        if (isDown && !_wasEscapeDown)
-            SetOpen(false);
-        _wasEscapeDown = isDown;
-    }
-
-    private static bool IsEscapeDown() => KeyState.IsDown(Keys.Escape);
 
     public void Dispose()
     {
-        _escapeTimer.Stop();
         _log.Dispose();
         Hotkey.Dispose();
     }

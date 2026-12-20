@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Poe2Helper;
 
-// Meldet, ob das Spiel im Vordergrund ist, sobald das Fenster wechselt.
+// Meldet das neue Fenster im Vordergrund.
 internal sealed class ForegroundWatcher : IDisposable
 {
     private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -13,11 +13,11 @@ internal sealed class ForegroundWatcher : IDisposable
     // Windows hält keine Referenz, ohne das Feld würde der Callback aufgeräumt
     private readonly Callback _callback;
 
-    public event Action<bool>? Changed;
+    public event Action<IntPtr>? Changed;
 
     public ForegroundWatcher()
     {
-        _callback = (_, _, window, _, _, _, _) => Changed?.Invoke(GameWindow.IsGame(window));
+        _callback = (_, _, window, _, _, _, _) => Changed?.Invoke(window);
         _hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _callback, 0, 0, WINEVENT_OUTOFCONTEXT);
         if (_hook == IntPtr.Zero)

@@ -28,6 +28,8 @@ internal sealed partial class GenesisWindow : Window
     private System.Drawing.Point _position;
     private System.Drawing.Size? _grab;
 
+    public event Action? CloseRequested;
+
     public GenesisWindow(IReadOnlyList<GenesisPlan> plans, AppSettings settings)
     {
         InitializeComponent();
@@ -47,6 +49,8 @@ internal sealed partial class GenesisWindow : Window
         }
         ShowPlan(current);
     }
+
+    public bool IsHandle(IntPtr window) => window != IntPtr.Zero && window == new WindowInteropHelper(this).Handle;
 
     public void ShowOver(System.Drawing.Rectangle game)
     {
@@ -176,6 +180,8 @@ internal sealed partial class GenesisWindow : Window
 
     private Brush Find(string key) => (Brush)FindResource(key);
 
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
     // DragMove zeigt die Bewegung bei Fenstern ohne Fokus erst nach dem Loslassen
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -214,11 +220,22 @@ internal sealed partial class GenesisWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        HwndSource.FromHwnd(handle)!.AddHook(KeepGameActive);
+    }
+
+    private static IntPtr KeepGameActive(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message != WM_MOUSEACTIVATE)
+            return IntPtr.Zero;
+        handled = true;
+        return MA_NOACTIVATE;
     }
 
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
+    private const int WM_MOUSEACTIVATE = 0x0021;
+    private static readonly IntPtr MA_NOACTIVATE = new(3);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int GetWindowLong(IntPtr window, int index);

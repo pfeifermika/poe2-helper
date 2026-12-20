@@ -54,7 +54,12 @@ internal sealed class TrayApplication : IDisposable
         };
 
         SetInGame(GameWindow.FindActive() is not null);
-        _foreground.Changed += SetInGame;
+        _foreground.Changed += window =>
+        {
+            // Das Genesis-Fenster gehört zum Spiel dazu
+            if (!_genesis.IsWindow(window))
+                SetInGame(GameWindow.IsGame(window));
+        };
         var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();
         if (warnings.Count > 0)
             _icon.ShowBalloonTip(5000, "PoE2 Helper", string.Join('\n', warnings), ToolTipIcon.Warning);

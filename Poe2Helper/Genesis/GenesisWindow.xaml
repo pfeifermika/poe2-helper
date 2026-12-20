@@ -41,10 +41,37 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="CloseButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Area" CornerRadius="5" Background="Transparent">
+                            <Path HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 L14,14 M14,0 L0,14"
+                                  Stroke="{StaticResource TextBrush}" StrokeThickness="2" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
+
     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
         <StackPanel Margin="12">
-            <UniformGrid x:Name="Plans" Columns="3" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource CloseButton}" ToolTip="Schließen"
+                        AutomationProperties.Name="Schließen" Click="OnCloseClick" />
+                <UniformGrid x:Name="Plans" Columns="3" />
+            </DockPanel>
             <Canvas x:Name="Map" Margin="0,8" ClipToBounds="True" Background="Transparent" />
             <Grid Margin="4,0">
                 <Grid.ColumnDefinitions>
