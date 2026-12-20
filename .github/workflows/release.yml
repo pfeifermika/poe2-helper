@@ -34,7 +34,7 @@ jobs:
         run: vpk download github --repoUrl "$REPO_URL"
       - name: Packen
         run: |
-          vpk pack --packId PoE2-Helper --packVersion "$VERSION" --packDir publish --mainExe Poe2Helper.exe \
+          vpk pack --packId PoE2-Helper --packVersion "$VERSION" --packDir publish --runtime win-x64 --mainExe Poe2Helper.exe \
             --packTitle "PoE2 Helper" --packAuthors pfeifermika --icon Poe2Helper/app.ico --noPortable
       - name: Veröffentlichen
         run: |
