@@ -82,11 +82,7 @@ internal sealed class TrayApplication : IDisposable
     private ToolStripMenuItem CreateUpdateItem()
     {
         var item = new ToolStripMenuItem(_updates.ActionText) { Visible = _updates.IsAvailable };
-        item.Click += async (_, _) =>
-        {
-            if (await _updates.RunAsync() is { } message)
-                _icon.ShowBalloonTip(5000, "PoE2 Helper", message, ToolTipIcon.None);
-        };
+        item.Click += async (_, _) => await _updates.RunAsync();
         _updates.Changed += () =>
         {
             item.Text = _updates.ActionText;
