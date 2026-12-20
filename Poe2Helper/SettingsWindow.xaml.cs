@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Poe2Helper.Buffs;
 using Poe2Helper.Kurse;
 
@@ -13,6 +15,7 @@ internal sealed partial class SettingsWindow : Window
 {
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
+    private static readonly Duration ProgressStep = TimeSpan.FromMilliseconds(150);
     private static readonly KeyCombo CopyCombo = new(ModifierKeys.Control, Key.C);
 
     private readonly RateService _rates;
@@ -24,7 +27,7 @@ internal sealed partial class SettingsWindow : Window
 
     public SettingsWindow(
         RateService rates, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
-        IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
+        HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
         _rates = rates;
@@ -38,13 +41,15 @@ internal sealed partial class SettingsWindow : Window
         };
         var hotkeyRows = hotkeys.Select(hotkey => new HotkeyRow(hotkey)).ToList();
         var buffRow = new HotkeyRow(buffs.Key);
-        _keys = [.. hotkeyRows, buffRow];
+        var rateRow = new HotkeyRow(rateKey, "Öffnen");
+        _keys = [rateRow, .. hotkeyRows, buffRow];
+        RateKey.Content = rateRow;
         Hotkeys.ItemsSource = hotkeyRows;
         BuffKey.Content = buffRow;
         BuffChoice.IsChecked = buffs.OnOff.IsOn;
         AutostartChoice.IsChecked = Autostart.IsEnabled;
         VersionText.Text = $"Version {AppUpdates.Version}";
-        UpdateButton.Visibility = updates.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        UpdateArea.Visibility = updates.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _updates.Changed += ShowUpdate;
         ShowUpdate();
         _rates.Changed += ShowLeagues;
@@ -69,14 +74,26 @@ internal sealed partial class SettingsWindow : Window
 
     private void ShowUpdate()
     {
-        UpdateButton.Content = _updates.ActionText;
+        UpdateText.Text = _updates.ActionText;
         UpdateButton.IsEnabled = !_updates.IsBusy;
+        UpdateSpinner.Visibility = _updates.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProgress.BeginAnimation(WidthProperty, _updates.Progress is { } percent
+            ? new DoubleAnimation(UpdateButton.Width * percent / 100, ProgressStep)
+            : null);
+        if (_updates.IsReady)
+        {
+            UpdateButton.Background = (Brush)FindResource("AccentBrush");
+            UpdateButton.BorderBrush = (Brush)FindResource("AccentBrush");
+            UpdateButton.Foreground = (Brush)FindResource("BackgroundBrush");
+        }
     }
+
+    public void ShowMessage(string message) => VersionText.Text = message;
 
     private async void OnUpdateClick(object sender, RoutedEventArgs e)
     {
         if (await _updates.RunAsync() is { } message)
-            VersionText.Text = message;
+            ShowMessage(message);
     }
 
     private void OnAutostartClick(object sender, RoutedEventArgs e) => Autostart.IsEnabled = AutostartChoice.IsChecked == true;
@@ -195,7 +212,7 @@ internal sealed record SwitchRow(string Name, string Key, OnOffSetting Setting)
     }
 }
 
-internal sealed class HotkeyRow(IKeySetting setting) : INotifyPropertyChanged
+internal sealed class HotkeyRow(IKeySetting setting, string? title = null) : INotifyPropertyChanged
 {
     private bool _isRecording;
 
@@ -203,10 +220,11 @@ internal sealed class HotkeyRow(IKeySetting setting) : INotifyPropertyChanged
 
     public IKeySetting Setting => setting;
     public string Name => setting.Name;
+    public string Title => title ?? Name;
     public string Text => _isRecording ? "Tasten drücken" : setting.Combo.ToString();
     public string Label => $"{Name}: {Text}";
     public string Problem { get; private set; } = "";
-    public Visibility SwitchVisibility => setting.OnOff is null ? Visibility.Hidden : Visibility.Visible;
+    public Visibility SwitchVisibility => setting.OnOff is null ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IsOn
     {

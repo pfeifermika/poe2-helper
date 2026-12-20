@@ -7,6 +7,9 @@ namespace Poe2Helper;
 // Lädt neue Versionen von GitHub. Velopack installiert sie beim nächsten Start oder sofort auf Klick.
 internal sealed class AppUpdates : IDisposable
 {
+    // Steht nach dem Installieren vor der neuen Version
+    public const string InstalledArgument = "--installed";
+
     private const string CheckText = "Auf Updates prüfen";
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
@@ -23,6 +26,9 @@ internal sealed class AppUpdates : IDisposable
     public bool IsAvailable => _manager.IsInstalled;
     public string ActionText { get; private set; } = CheckText;
     public bool IsBusy { get; private set; }
+    public bool IsReady => _ready is not null;
+    // Prozent, nur beim Laden
+    public int? Progress { get; private set; }
 
     public event Action? Changed;
 
@@ -54,8 +60,9 @@ internal sealed class AppUpdates : IDisposable
         {
             if (await _manager.CheckForUpdatesAsync() is { } update)
             {
-                Show("Lädt …", isBusy: true);
-                await _manager.DownloadUpdatesAsync(update);
+                ShowProgress(0);
+                var progress = new Progress<int>(ShowProgress);
+                await _manager.DownloadUpdatesAsync(update, ((IProgress<int>)progress).Report);
                 _ready = update.TargetFullRelease;
                 _timer.Stop();
                 message = $"Version {_ready.Version} ist geladen.";
@@ -77,7 +84,7 @@ internal sealed class AppUpdates : IDisposable
     {
         try
         {
-            _manager.WaitExitThenApplyUpdates(update, silent: true, restart: true);
+            _manager.WaitExitThenApplyUpdates(update, silent: true, restart: true, [InstalledArgument, update.Version.ToString()]);
         }
         catch (Exception)
         {
@@ -87,10 +94,18 @@ internal sealed class AppUpdates : IDisposable
         return null;
     }
 
-    private void Show(string text, bool isBusy)
+    private void ShowProgress(int percent)
+    {
+        // Meldungen können nach dem Ende noch eintreffen
+        if (IsBusy)
+            Show($"Lädt {percent} %", isBusy: true, percent);
+    }
+
+    private void Show(string text, bool isBusy, int? progress = null)
     {
         ActionText = text;
         IsBusy = isBusy;
+        Progress = progress;
         Changed?.Invoke();
     }
 

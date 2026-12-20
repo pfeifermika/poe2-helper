@@ -6,7 +6,7 @@ namespace Poe2Helper;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         // Muss zuerst laufen, bei Installation und Update endet die App hier
         VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
@@ -20,6 +20,8 @@ internal static class Program
         app.Resources.MergedDictionaries.Add(
             new ResourceDictionary { Source = new Uri("pack://application:,,,/Poe2Helper;component/Theme.xaml") });
         using var tray = new TrayApplication(app.Shutdown);
+        if (args is [AppUpdates.InstalledArgument, var version])
+            tray.ShowInstalled(version);
         app.Run();
     }
 }
