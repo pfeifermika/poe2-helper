@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using Poe2Helper.Affixes;
 using Poe2Helper.Buffs;
 using Poe2Helper.Expedition;
 using Poe2Helper.Genesis;
@@ -15,6 +16,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly ExchangeRates _exchangeRates;
     private readonly ItemChecker _itemChecker;
     private readonly WellCheck _well;
+    private readonly AffixCheck _affixes;
     private readonly ExpeditionCheck _expedition;
     private readonly HideoutCommand _hideout;
     private readonly GenesisTree _genesis;
@@ -33,6 +35,7 @@ internal sealed class TrayApplication : IDisposable
         _exchangeRates = new ExchangeRates(settings);
         _itemChecker = new ItemChecker(_exchangeRates.Prices, settings);
         _well = new WellCheck(settings);
+        _affixes = new AffixCheck(_exchangeRates.Prices, settings, _well.IsMeant);
         _expedition = new ExpeditionCheck(_exchangeRates.Prices, settings, _keyboard);
         _hideout = new HideoutCommand(settings);
         _genesis = new GenesisTree(settings);
@@ -58,8 +61,8 @@ internal sealed class TrayApplication : IDisposable
         SetInGame(GameWindow.FindActive() is not null);
         _foreground.Changed += window =>
         {
-            // Das Genesis-Fenster gehört zum Spiel dazu
-            if (!_genesis.IsWindow(window))
+            // Diese Fenster gehören zum Spiel dazu
+            if (!_genesis.IsWindow(window) && !_affixes.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
         };
         var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();
@@ -76,6 +79,7 @@ internal sealed class TrayApplication : IDisposable
         _expedition.SetInGame(isInGame);
         _hideout.Hotkey.SetActive(isInGame);
         _genesis.SetInGame(isInGame);
+        _affixes.SetInGame(isInGame);
         _buffs.SetInGame(isInGame);
     }
 
@@ -108,7 +112,7 @@ internal sealed class TrayApplication : IDisposable
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(
-                _exchangeRates.Service, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff,
+                _exchangeRates.Service, _itemChecker.OnOff, _affixes.OnOff, _well.OnOff, _expedition.OnOff,
                 _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey], _buffs, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
@@ -130,6 +134,7 @@ internal sealed class TrayApplication : IDisposable
         _genesis.Dispose();
         _hideout.Dispose();
         _expedition.Dispose();
+        _affixes.Dispose();
         _well.Dispose();
         _itemChecker.Dispose();
         _exchangeRates.Dispose();

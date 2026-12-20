@@ -23,6 +23,7 @@
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
     <EmbeddedResource Include="Genesis\plans.json" LogicalName="genesis-plans.json" />
     <EmbeddedResource Include="WellOfSouls\mods.json" LogicalName="well-mods.json" />
+    <EmbeddedResource Include="Affixes\pools.json" LogicalName="affix-pools.json" />
     <EmbeddedResource Include="Buffs\arcane-surge.png" LogicalName="arcane-surge.png" />
   </ItemGroup>
 

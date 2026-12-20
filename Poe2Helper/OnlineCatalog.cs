@@ -5,44 +5,40 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Windows.Threading;
 
-namespace Poe2Helper.WellOfSouls;
+namespace Poe2Helper;
 
-// Ohne Tier sind Mods, die es nur durch Desecration gibt
-internal sealed record CatalogMod(string Kind, string Text, int? Tier);
-
-// Uniques haben einen eigenen Pool unter ihrem Namen
-internal sealed record ModCatalog(
-    string Version, Dictionary<string, string> Bases, HashSet<string> Uniques, Dictionary<string, List<CatalogMod>> Pools)
+internal interface ICatalog
 {
-    public bool IsComplete =>
-        Bases is { Count: > 0 } && Uniques is not null && Pools is not null
-        && Bases.Values.Concat(Uniques).All(name => Pools.GetValueOrDefault(name) is { Count: > 0 });
+    bool IsComplete { get; }
 }
 
-// Hält die Mod-Daten aktuell. mods.json schreibt tools/well_mods.py, auf GitHub alle paar Stunden neu.
-internal sealed class ModSource : IDisposable
+// Hält Daten aktuell, die GitHub regelmäßig neu baut. Bis zum ersten Laden gilt die eingebaute Datei.
+internal sealed class OnlineCatalog<T> : IDisposable where T : class, ICatalog
 {
-    private const string Url =
-        "https://raw.githubusercontent.com/pfeifermika/poe2-helper/main/Poe2Helper/WellOfSouls/mods.json";
-    private const string FileName = "well-mods.json";
+    private const string BaseUrl = "https://raw.githubusercontent.com/pfeifermika/poe2-helper/main/Poe2Helper/";
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(4);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(10);
     private static readonly HttpClient Client = Http.Create();
 
-    private sealed record SavedCatalog(string? ETag, ModCatalog Catalog);
+    private sealed record SavedCatalog(string? ETag, T Catalog);
 
+    private readonly string _url;
+    private readonly string _fileName;
     private readonly DispatcherTimer _timer = new();
     private readonly CancellationTokenSource _cancel = new();
     private SavedCatalog _saved;
 
-    public ModCatalog Catalog => _saved.Catalog;
+    public T Catalog => _saved.Catalog;
 
-    public ModSource()
+    // fileName heißt die eingebaute wie die gespeicherte Datei
+    public OnlineCatalog(string path, string fileName)
     {
-        _saved = Storage.Load<SavedCatalog>(FileName) is { Catalog.IsComplete: true } saved
+        _url = BaseUrl + path;
+        _fileName = fileName;
+        _saved = Storage.Load<SavedCatalog>(fileName) is { Catalog.IsComplete: true } saved
             ? saved
-            : new SavedCatalog(null, LoadBuiltIn());
+            : new SavedCatalog(null, LoadBuiltIn(fileName));
         _timer.Tick += (_, _) => Refresh();
     }
 
@@ -67,9 +63,9 @@ internal sealed class ModSource : IDisposable
     }
 
     // null heißt, dass es nichts Neues gibt
-    private static async Task<SavedCatalog?> DownloadAsync(string? tag, CancellationToken token)
+    private async Task<SavedCatalog?> DownloadAsync(string? tag, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, Url);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _url);
         if (EntityTagHeaderValue.TryParse(tag, out var known))
             request.Headers.IfNoneMatch.Add(known);
         using var response = await Client.SendAsync(request, token);
@@ -78,17 +74,17 @@ internal sealed class ModSource : IDisposable
         response.EnsureSuccessStatusCode();
 
         await using var content = await response.Content.ReadAsStreamAsync(token);
-        if (await JsonSerializer.DeserializeAsync<ModCatalog>(content, cancellationToken: token) is not { IsComplete: true } catalog)
+        if (await JsonSerializer.DeserializeAsync<T>(content, cancellationToken: token) is not { IsComplete: true } catalog)
             return null;
         var update = new SavedCatalog(response.Headers.ETag?.ToString(), catalog);
-        Storage.Save(FileName, update);
+        Storage.Save(_fileName, update);
         return update;
     }
 
-    private static ModCatalog LoadBuiltIn()
+    private static T LoadBuiltIn(string fileName)
     {
-        using var stream = typeof(ModSource).Assembly.GetManifestResourceStream("well-mods.json")!;
-        return JsonSerializer.Deserialize<ModCatalog>(stream)!;
+        using var stream = typeof(OnlineCatalog<T>).Assembly.GetManifestResourceStream(fileName)!;
+        return JsonSerializer.Deserialize<T>(stream)!;
     }
 
     public void Dispose()

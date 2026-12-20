@@ -1,21 +1,16 @@
-<Window x:Class="Poe2Helper.Genesis.GenesisWindow"
+<local:SideWindow x:Class="Poe2Helper.Genesis.GenesisWindow"
         x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Poe2Helper"
         Title="Genesis Tree" Width="640" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
         ShowActivated="False" ShowInTaskbar="False" Topmost="True" Focusable="False" UseLayoutRounding="True"
         Background="{StaticResource BackgroundBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="17" Foreground="{StaticResource TextBrush}">
-    <Window.Resources>
+    <local:SideWindow.Resources>
         <SolidColorBrush x:Key="ExtraBrush" Color="#5FB4E5" />
 
-        <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="Padding" Value="10,6" />
-        </Style>
+        <Style TargetType="ToolTip" BasedOn="{StaticResource DarkToolTip}" />
 
         <Style x:Key="PlanButton" TargetType="RadioButton">
             <Setter Property="Focusable" Value="False" />
@@ -41,29 +36,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="CloseButton" TargetType="Button">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Margin" Value="4" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Area" CornerRadius="5" Background="Transparent">
-                            <Path HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 L14,14 M14,0 L0,14"
-                                  Stroke="{StaticResource TextBrush}" StrokeThickness="2" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
+    </local:SideWindow.Resources>
 
     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
         <StackPanel Margin="12">
@@ -83,4 +56,4 @@
             </Grid>
         </StackPanel>
     </Border>
-</Window>
+</local:SideWindow>

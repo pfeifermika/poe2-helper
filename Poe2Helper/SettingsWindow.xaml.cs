@@ -26,7 +26,7 @@ internal sealed partial class SettingsWindow : Window
     private bool _isShowingLeagues;
 
     public SettingsWindow(
-        RateService rates, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
+        RateService rates, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
         HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
@@ -36,6 +36,7 @@ internal sealed partial class SettingsWindow : Window
         Switches.ItemsSource = new[]
         {
             new SwitchRow("Item-Check", CopyCombo.ToString(), itemCheck),
+            new SwitchRow("Affixe", CopyCombo.ToString(), affixes),
             new SwitchRow("Well of Souls", CopyCombo.ToString(), well),
             new SwitchRow("Expedition", CopyCombo.ToString(), expedition),
         };

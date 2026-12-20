@@ -12,7 +12,7 @@ internal sealed partial class WellCheck : IDisposable
     private const int TextZoom = 2;
 
     private readonly ClipboardWatcher _clipboard = new();
-    private readonly ModSource _mods = new();
+    private readonly OnlineCatalog<ModCatalog> _mods = new("WellOfSouls/mods.json", "well-mods.json");
     private readonly ModTiers _tiers;
     private readonly TextScanner _scanner = new();
     private readonly TierOverlay _overlay = new();
@@ -31,15 +31,17 @@ internal sealed partial class WellCheck : IDisposable
         _mods.Start();
     }
 
+    // Dasselbe Item lässt sich auch im Inventar kopieren
+    public bool IsMeant(string text) =>
+        OnOff.IsOn && HiddenModPattern().IsMatch(text) && GameWindow.FindActive() is { } game
+        && new WellLayout(game).Item.Contains(Cursor.Position);
+
     private async void Check(string text)
     {
+        if (_isScanning || !IsMeant(text) || Item.Parse(text) is not { } item || GameWindow.FindActive() is not { } game)
+            return;
         var kinds = HiddenModPattern().Matches(text).Select(match => match.Groups["kind"].Value).ToHashSet();
-        if (_isScanning || kinds.Count == 0 || Item.Parse(text) is not { } item || GameWindow.FindActive() is not { } game)
-            return;
         var layout = new WellLayout(game);
-        // Dasselbe Item lässt sich auch im Inventar kopieren
-        if (!layout.Item.Contains(Cursor.Position))
-            return;
         if (!_scanner.IsAvailable)
         {
             _note.ShowWarning("Texterkennung fehlt in Windows");

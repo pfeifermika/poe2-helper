@@ -45,6 +45,28 @@ internal sealed class PriceCheck(RateService service)
         return new Reward(TierOf(unit), exalted, Amount(exalted / rates.Prices[unit].Exalted, unit));
     }
 
+    // Preis je Liste zusammen, null wenn davon einer fehlt
+    public IReadOnlyList<UnitAmount?> FindTotals(IEnumerable<IReadOnlyList<string>> lists)
+    {
+        if (service.Rates is not { } rates)
+            return lists.Select(_ => (UnitAmount?)null).ToList();
+
+        var all = new ItemList(rates, service.Catalog);
+        return lists.Select(Total).ToList();
+
+        UnitAmount? Total(IReadOnlyList<string> names)
+        {
+            var items = names.Select(all.FindByName).OfType<ExchangeItem>().ToList();
+            if (items.Count < names.Count)
+                return null;
+            var exalted = items.Sum(item => item.Price.Exalted);
+            var unit = rates.UnitFor(exalted);
+            return Amount(exalted / rates.Prices[unit].Exalted, unit);
+        }
+    }
+
+    public string? FindImage(string name) => service.Catalog.Kinds.GetValueOrDefault(name)?.Image;
+
     private static ValueTier TierOf(string unit) => unit switch
     {
         Orbs.Divine => ValueTier.High,

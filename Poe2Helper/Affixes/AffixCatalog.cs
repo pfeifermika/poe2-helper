@@ -1,0 +1,26 @@
+namespace Poe2Helper.Affixes;
+
+// Weight fehlt, wenn es niemand kennt
+internal sealed record PoolTier(int Tier, int Level, double? Weight, string Text);
+
+internal sealed record PoolMod(string Kind, string[] Groups, string Name, List<PoolTier> Tiers);
+
+// Mods, die kein Orb bringt. Source ist der Name der Essenz, "Bone" oder "Other".
+// IsChoice: Es kommt nur einer der genannten Mods, jeder hat seine eigene Gruppe.
+internal sealed record SpecialMod(
+    string Kind, string[] Groups, string Name, int Level, string Text, string Source, int? Tier, bool OnRare, bool IsChoice)
+{
+    public const string BoneSource = "Bone";
+
+    public bool IsEssence => Source.Contains("Essence", StringComparison.Ordinal);
+}
+
+internal sealed record AffixPool(string Class, List<PoolMod> Mods, List<SpecialMod> Specials);
+
+// pools.json schreibt tools/affix_pools.py
+internal sealed record AffixCatalog(string Version, Dictionary<string, string> Bases, Dictionary<string, AffixPool> Pools) : ICatalog
+{
+    public bool IsComplete =>
+        Bases is { Count: > 0 } && Pools is not null
+        && Bases.Values.All(name => Pools.GetValueOrDefault(name) is { Mods.Count: > 0, Specials: not null });
+}

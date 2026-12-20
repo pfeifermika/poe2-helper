@@ -7,6 +7,8 @@ internal sealed record Favorite(string From, string To);
 // Abstand zur linken oberen Ecke des Spiels in Pixeln
 internal sealed record WindowOffset(int X, int Y);
 
+internal sealed record WindowSize(double Width, double Height);
+
 internal sealed class AppSettings
 {
     private const string FileName = "einstellungen.json";
@@ -17,6 +19,10 @@ internal sealed class AppSettings
     public bool IsItemCheckOn { get; set; } = true;
     public bool IsWellOn { get; set; } = true;
     public bool IsExpeditionOn { get; set; } = true;
+    public bool IsAffixesOn { get; set; } = true;
+    public WindowOffset? AffixPosition { get; set; }
+    public WindowSize? AffixSize { get; set; }
+    public HashSet<string> MarkedMods { get; set; } = [];
     public bool IsHideoutOn { get; set; } = true;
     public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;
     public bool IsGenesisOn { get; set; } = true;

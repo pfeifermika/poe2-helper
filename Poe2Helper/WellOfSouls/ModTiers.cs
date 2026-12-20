@@ -8,7 +8,7 @@ namespace Poe2Helper.WellOfSouls;
 internal sealed record ModTier(string Label, string Range, bool IsBest);
 
 // Ordnet einem gelesenen Mod-Text sein Tier zu
-internal sealed partial class ModTiers(ModSource source)
+internal sealed partial class ModTiers(OnlineCatalog<ModCatalog> source)
 {
     // So viele Buchstaben dürfen falsch gelesen sein, gemessen an der Länge des Textes
     private const int LettersPerError = 6;

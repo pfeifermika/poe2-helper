@@ -1,15 +1,12 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
 namespace Poe2Helper.Genesis;
 
-// Steht neben dem Baum und nimmt dem Spiel nie den Fokus weg.
-internal sealed partial class GenesisWindow : Window
+// Steht neben dem Baum.
+internal sealed partial class GenesisWindow : SideWindow
 {
     private const double MapWidth = 614;
     private const double MaxMapHeight = 440;
@@ -20,15 +17,13 @@ internal sealed partial class GenesisWindow : Window
     private const double DotSize = 10;
     private const double StartSize = 22;
 
-    private const int Gap = 24;
-    private const int SmallestVisible = 200;
-
     private readonly AppSettings _settings;
-    private System.Drawing.Rectangle _game;
-    private System.Drawing.Point _position;
-    private System.Drawing.Size? _grab;
 
-    public event Action? CloseRequested;
+    protected override WindowOffset? SavedPosition
+    {
+        get => _settings.GenesisPosition;
+        set => _settings.Change(() => _settings.GenesisPosition = value);
+    }
 
     public GenesisWindow(IReadOnlyList<GenesisPlan> plans, AppSettings settings)
     {
@@ -50,29 +45,7 @@ internal sealed partial class GenesisWindow : Window
         ShowPlan(current);
     }
 
-    public bool IsHandle(IntPtr window) => window != IntPtr.Zero && window == new WindowInteropHelper(this).Handle;
-
-    public void ShowOver(System.Drawing.Rectangle game)
-    {
-        _game = game;
-        var handle = new WindowInteropHelper(this).EnsureHandle();
-        // Erst auf den Bildschirm setzen, damit dessen Skalierung gilt
-        WindowPosition.Move(handle, game.Left, game.Top);
-        var offset = _settings.GenesisPosition ?? new WindowOffset(game.Width, game.Height / 10);
-        Place(game.Left + offset.X, game.Top + offset.Y);
-        Show();
-    }
-
-    private void Place(int x, int y)
-    {
-        var width = (int)(Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        var right = Math.Max(_game.Left, _game.Right - width - Gap);
-        var bottom = Math.Max(_game.Top, _game.Bottom - SmallestVisible);
-        x = Math.Clamp(x, _game.Left, right);
-        y = Math.Clamp(y, _game.Top, bottom);
-        WindowPosition.Move(new WindowInteropHelper(this).Handle, x, y);
-        _position = new System.Drawing.Point(x, y);
-    }
+    protected override WindowOffset GetDefaultPosition(System.Drawing.Rectangle game, double scale) => new(game.Width, game.Height / 10);
 
     private void ShowPlan(GenesisPlan plan)
     {
@@ -179,67 +152,4 @@ internal sealed partial class GenesisWindow : Window
     };
 
     private Brush Find(string key) => (Brush)FindResource(key);
-
-    private void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
-
-    // DragMove zeigt die Bewegung bei Fenstern ohne Fokus erst nach dem Loslassen
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
-    {
-        base.OnMouseLeftButtonDown(e);
-        _grab = new System.Drawing.Size(System.Windows.Forms.Cursor.Position) - new System.Drawing.Size(_position);
-        CaptureMouse();
-    }
-
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-        if (_grab is not { } grab)
-            return;
-        var target = System.Windows.Forms.Cursor.Position - grab;
-        Place(target.X, target.Y);
-    }
-
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        base.OnMouseLeftButtonUp(e);
-        ReleaseMouseCapture();
-    }
-
-    protected override void OnLostMouseCapture(MouseEventArgs e)
-    {
-        base.OnLostMouseCapture(e);
-        if (_grab is null)
-            return;
-        _grab = null;
-        _settings.GenesisPosition = new WindowOffset(_position.X - _game.Left, _position.Y - _game.Top);
-        _settings.Save();
-    }
-
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-        var handle = new WindowInteropHelper(this).Handle;
-        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
-        HwndSource.FromHwnd(handle)!.AddHook(KeepGameActive);
-    }
-
-    private static IntPtr KeepGameActive(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (message != WM_MOUSEACTIVATE)
-            return IntPtr.Zero;
-        handled = true;
-        return MA_NOACTIVATE;
-    }
-
-    private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TOOLWINDOW = 0x00000080;
-    private const int WS_EX_NOACTIVATE = 0x08000000;
-    private const int WM_MOUSEACTIVATE = 0x0021;
-    private static readonly IntPtr MA_NOACTIVATE = new(3);
-
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
-    private static extern int GetWindowLong(IntPtr window, int index);
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-    private static extern int SetWindowLong(IntPtr window, int index, int value);
 }

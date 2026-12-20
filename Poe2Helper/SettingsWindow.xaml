@@ -309,5 +309,8 @@
         <!-- Verlangt GGG -->
         <TextBlock Margin="0,16,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                    Text="This product isn't affiliated with or endorsed by Grinding Gear Games in any way." />
+        <!-- Verlangt die Lizenz -->
+        <TextBlock Margin="0,4,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                   Text="Affix-Gewichte: poe2db.tw, CC BY-NC-SA 3.0" />
     </StackPanel>
 </Window>

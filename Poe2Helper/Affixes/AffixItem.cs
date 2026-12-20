@@ -1,0 +1,132 @@
+using System.Text.RegularExpressions;
+using Poe2Helper.ItemCheck;
+
+namespace Poe2Helper.Affixes;
+
+internal static class AffixKind
+{
+    public const string Prefix = "Prefix";
+    public const string Suffix = "Suffix";
+
+    public static readonly IReadOnlyList<string> All = [Prefix, Suffix];
+}
+
+// Level und Groups fehlen, wenn der Mod noch verborgen oder unbekannt ist
+internal sealed record ItemAffix(
+    string Kind, string Name, string Text, int? Tier, int? Level, IReadOnlyList<string> Groups, bool IsFractured)
+{
+    public (string, string, int?) Identity => (Kind, Name, Tier);
+}
+
+// Ein kopiertes Rare oder Magic mit seinen Affixen
+internal sealed partial record AffixItem(
+    string Name, string Base, bool IsMagic, int Level, string? Lock, AffixPool Pool,
+    IReadOnlyList<ItemAffix> Affixes, IReadOnlyDictionary<string, int> ExtraSlots)
+{
+    private const int JewelSlots = 2;
+    private const int RareSlots = 3;
+
+    // Einzelne Wörter wie "an additional" weichen vom Text in den Daten ab
+    private const int MaxTextErrors = 3;
+    private const int MinTolerantLength = 20;
+
+    public int SlotsFor(string kind, bool isMagic)
+    {
+        var slots = isMagic ? 1 : Pool.Class == "Jewel" ? JewelSlots : RareSlots;
+        return Math.Max(0, slots + ExtraSlots.GetValueOrDefault(kind));
+    }
+
+    public static AffixItem? Parse(string text, AffixCatalog catalog)
+    {
+        if (Item.Parse(text) is not { Rarity: "Rare" or "Magic", Identified: true } item
+            || LevelPattern().Match(text) is not { Success: true } level)
+            return null;
+
+        var name = catalog.Bases.Keys.Where(known => ContainsName(item.BaseType, known)).MaxBy(known => known.Length);
+        if (name is null)
+            return null;
+
+        var pool = catalog.Pools[catalog.Bases[name]];
+        var lines = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var slots = lines.SelectMany(line => SlotPattern().Matches(line))
+            .GroupBy(match => match.Groups["kind"].Value)
+            .ToDictionary(group => group.Key, group => group.Sum(match => int.Parse(match.Groups["count"].Value)));
+        var blocked = lines.Contains("Corrupted") ? "Korrumpiert. Normale Orbs gehen nicht mehr."
+            : lines.Contains("Mirrored") ? "Gespiegelt. Orbs gehen nicht mehr."
+            : null;
+        return new AffixItem(
+            item.Name, name, item.Rarity == "Magic", int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots);
+    }
+
+    // Bei Magics steht die Basis mitten im Namen: "Serene Sapphire Ring of Bliss"
+    private static bool ContainsName(string text, string name)
+    {
+        var start = text.IndexOf(name, StringComparison.Ordinal);
+        var end = start + name.Length;
+        return start >= 0 && (start == 0 || text[start - 1] == ' ') && (end == text.Length || text[end] == ' ');
+    }
+
+    private static List<ItemAffix> ReadAffixes(string[] lines, AffixPool pool)
+    {
+        var affixes = new List<ItemAffix>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (HeaderPattern().Match(lines[i]) is not { Success: true } header)
+                continue;
+            // Erklärungen des Spiels stehen in eigenen Zeilen in Klammern
+            var text = lines.Skip(i + 1)
+                .TakeWhile(line => !line.StartsWith('{') && !line.StartsWith("---", StringComparison.Ordinal))
+                .Where(line => !line.StartsWith('('))
+                .Select(line => line.Split(" — ")[0])
+                .ToList();
+            var kind = header.Groups["kind"].Value;
+            int? tier = header.Groups["tier"].Success ? int.Parse(header.Groups["tier"].Value) : null;
+            var isFractured = header.Groups["origin"].Value.Contains("Fractured", StringComparison.Ordinal);
+            affixes.Add(text is ["Desecrated Prefix" or "Desecrated Suffix"]
+                ? new ItemAffix(kind, "Verborgen", text[0], null, null, [], isFractured)
+                : Identify(pool, kind, tier, text, isFractured));
+        }
+        return affixes;
+    }
+
+    private sealed record KnownText(string Name, int? Tier, int Level, string[] Groups, string Letters);
+
+    private static ItemAffix Identify(AffixPool pool, string kind, int? tier, List<string> lines, bool isFractured)
+    {
+        var letters = LettersOf(lines);
+        var known = pool.Mods.Where(mod => mod.Kind == kind)
+            .SelectMany(mod => mod.Tiers.Select(t => new KnownText(mod.Name, t.Tier, t.Level, mod.Groups, LettersOf(t.Text.Split(" / ")))))
+            .Concat(pool.Specials.Where(mod => mod.Kind == kind)
+                .Select(mod => new KnownText(mod.Name, mod.Tier, mod.Level, mod.Groups, LettersOf(mod.Text.Split(" / ")))))
+            .ToList();
+
+        var matches = known.Where(entry => entry.Letters == letters).ToList();
+        if (matches.Count == 0 && letters.Length >= MinTolerantLength)
+        {
+            matches = known.GroupBy(entry => TextDistance.Between(letters, entry.Letters))
+                .Where(group => group.Key <= MaxTextErrors)
+                .MinBy(group => group.Key)?.ToList() ?? [];
+        }
+        var match = matches.FirstOrDefault(entry => entry.Tier == tier) ?? matches.FirstOrDefault();
+        var text = string.Join('\n', lines);
+        return new ItemAffix(
+            kind, match?.Name ?? RangePattern().Replace(string.Join(", ", lines), ""), text, tier, match?.Level, match?.Groups ?? [], isFractured);
+    }
+
+    // Die Reihenfolge der Zeilen weicht in den Daten teils vom Spiel ab
+    private static string LettersOf(IEnumerable<string> lines) => string.Join('|', lines
+        .Select(line => string.Concat(RangePattern().Replace(line, "").ToLowerInvariant().Where(char.IsAsciiLetter)))
+        .Order(StringComparer.Ordinal));
+
+    [GeneratedRegex(@"^Item Level: (?<level>\d+)", RegexOptions.Multiline)]
+    private static partial Regex LevelPattern();
+
+    [GeneratedRegex(@"(?<count>[+-]\d+) (?<kind>Prefix|Suffix) Modifiers? allowed")]
+    private static partial Regex SlotPattern();
+
+    [GeneratedRegex(@"^\{ (?<origin>.*?)(?<kind>Prefix|Suffix) Modifier(?: ""[^""]*"")?(?: \(Tier: (?<tier>\d+)\))?")]
+    private static partial Regex HeaderPattern();
+
+    [GeneratedRegex(@"\([^)]*\)")]
+    private static partial Regex RangePattern();
+}

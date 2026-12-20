@@ -1,0 +1,72 @@
+namespace Poe2Helper.Affixes;
+
+internal enum OrbEffect { Add, Upgrade, Swap, Remove, Desecrate, Essence }
+
+internal sealed record OrbStrength(string Label, string Item, int MinLevel = 0);
+
+// Kind ist die Seite, auf die das Omen wirkt. Ohne Seite trifft es den Mod mit dem niedrigsten Level.
+internal sealed record OrbOmen(string Label, string Item, string? Kind);
+
+internal sealed record CraftingOrb(
+    string Label, OrbEffect Effect, IReadOnlyList<OrbStrength> Strengths, IReadOnlyList<OrbOmen> Omens);
+
+internal static class CraftingOrbs
+{
+    // Das Mark wird erst bei der nächsten Desecration zu einem Mod
+    private const string AbyssGroup = "EssenceAbyss";
+
+    private static readonly CraftingOrb Annulment =
+        new("Annulment", OrbEffect.Remove, [new("", "Orb of Annulment")], OmensOf("Annulment"));
+
+    private static readonly CraftingOrb Augmentation = new("Augmentation", OrbEffect.Add,
+    [
+        new("Normal", "Orb of Augmentation"),
+        new("Greater", "Greater Orb of Augmentation", 44),
+        new("Perfect", "Perfect Orb of Augmentation", 70),
+    ], []);
+
+    private static readonly CraftingOrb Regal = new("Regal", OrbEffect.Upgrade, StrengthsOf("Regal Orb"), []);
+
+    private static readonly CraftingOrb Exalted = new("Exalted", OrbEffect.Add, StrengthsOf("Exalted Orb"), OmensOf("Exaltation"));
+
+    private static readonly CraftingOrb Chaos = new("Chaos", OrbEffect.Swap, StrengthsOf("Chaos Orb"),
+        [.. OmensOf("Erasure"), new("Whittling", "Omen of Whittling", null)]);
+
+    public static IReadOnlyList<CraftingOrb> For(AffixItem item)
+    {
+        List<CraftingOrb> orbs = item.IsMagic ? [Augmentation, Regal, Annulment] : [Exalted, Chaos, Annulment, BoneFor(item.Pool.Class)];
+        if (EssencesFor(item).Count > 0)
+            orbs.Add(new CraftingOrb("Essence", OrbEffect.Essence, [], item.IsMagic ? [] : OmensOf("Crystallisation")));
+        return orbs;
+    }
+
+    // Auf Magics nur die Greater, die kleineren bringen denselben Mod schlechter
+    public static IReadOnlyList<SpecialMod> EssencesFor(AffixItem item) => item.Pool.Specials
+        .Where(mod => mod.IsEssence && mod.OnRare != item.IsMagic)
+        .Where(mod => item.IsMagic ? mod.Source.StartsWith("Greater ", StringComparison.Ordinal) : !mod.Groups.Contains(AbyssGroup))
+        .ToList();
+
+    private static CraftingOrb BoneFor(string itemClass)
+    {
+        var bone = itemClass switch
+        {
+            "Amulet" or "Ring" or "Belt" => "Collarbone",
+            "Jewel" => "Cranium",
+            "Body Armour" or "Helmet" or "Gloves" or "Boots" or "Focus" or "Buckler" or "CrestShield" or "Targe" or "TowerShield" => "Rib",
+            _ => "Jawbone",
+        };
+        List<OrbStrength> strengths = [new("Preserved", $"Preserved {bone}")];
+        if (bone != "Cranium")
+            strengths.Add(new OrbStrength("Ancient", $"Ancient {bone}", 40));
+        return new CraftingOrb(bone, OrbEffect.Desecrate, strengths, OmensOf("Necromancy"));
+    }
+
+    private static OrbStrength[] StrengthsOf(string orb) =>
+        [new("Normal", orb), new("Greater", $"Greater {orb}", 35), new("Perfect", $"Perfect {orb}", 50)];
+
+    private static OrbOmen[] OmensOf(string name) =>
+    [
+        new(AffixKind.Prefix, $"Omen of Sinistral {name}", AffixKind.Prefix),
+        new(AffixKind.Suffix, $"Omen of Dextral {name}", AffixKind.Suffix),
+    ];
+}
