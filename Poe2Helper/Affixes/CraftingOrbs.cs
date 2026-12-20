@@ -7,8 +7,10 @@ internal sealed record OrbStrength(string Label, string Item, int MinLevel = 0);
 // Kind ist die Seite, auf die das Omen wirkt. Ohne Seite trifft es den Mod mit dem niedrigsten Level.
 internal sealed record OrbOmen(string Label, string Item, string? Kind);
 
+// Lords: Omen, die einen Mod dieses Abyssal Lords garantieren, Label ist der Name des Lords
 internal sealed record CraftingOrb(
-    string Label, OrbEffect Effect, IReadOnlyList<OrbStrength> Strengths, IReadOnlyList<OrbOmen> Omens);
+    string Label, OrbEffect Effect, IReadOnlyList<OrbStrength> Strengths, IReadOnlyList<OrbOmen> Omens,
+    IReadOnlyList<OrbOmen>? Lords = null);
 
 internal static class CraftingOrbs
 {
@@ -58,7 +60,12 @@ internal static class CraftingOrbs
         List<OrbStrength> strengths = [new("Preserved", $"Preserved {bone}")];
         if (bone != "Cranium")
             strengths.Add(new OrbStrength("Ancient", $"Ancient {bone}", 40));
-        return new CraftingOrb(bone, OrbEffect.Desecrate, strengths, OmensOf("Necromancy"));
+        return new CraftingOrb(bone, OrbEffect.Desecrate, strengths, OmensOf("Necromancy"),
+        [
+            new("Amanamu", "Omen of the Liege", null),
+            new("Kurgal", "Omen of the Blackblooded", null),
+            new("Ulaman", "Omen of the Sovereign", null),
+        ]);
     }
 
     private static OrbStrength[] StrengthsOf(string orb) =>

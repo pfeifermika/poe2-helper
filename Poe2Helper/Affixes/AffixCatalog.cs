@@ -6,9 +6,11 @@ internal sealed record PoolTier(int Tier, int Level, double? Weight, string Text
 internal sealed record PoolMod(string Kind, string[] Groups, string Name, List<PoolTier> Tiers);
 
 // Mods, die kein Orb bringt. Source ist der Name der Essenz, "Bone" oder "Other".
+// Lord: Amanamu, Kurgal oder Ulaman, wenn der Mod von einem Abyssal Lord kommt.
 // IsChoice: Es kommt nur einer der genannten Mods, jeder hat seine eigene Gruppe.
 internal sealed record SpecialMod(
-    string Kind, string[] Groups, string Name, int Level, string Text, string Source, int? Tier, bool OnRare, bool IsChoice)
+    string Kind, string[] Groups, string Name, int Level, string Text, string Source, int? Tier, bool OnRare, bool IsChoice,
+    string? Lord = null)
 {
     public const string BoneSource = "Bone";
 

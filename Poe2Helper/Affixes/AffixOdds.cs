@@ -3,7 +3,7 @@ namespace Poe2Helper.Affixes;
 // Ohne Chance ist sie unbekannt
 internal sealed record TierOdds(PoolTier Tier, bool IsPossible, double? Chance);
 
-internal sealed record ModOdds(string Name, string Kind, double? Chance, IReadOnlyList<TierOdds> Tiers)
+internal sealed record ModOdds(string Name, string Kind, double? Chance, IReadOnlyList<TierOdds> Tiers, string? Lord = null)
 {
     public string Key => $"{Kind} {Name}";
 }
@@ -25,13 +25,13 @@ internal static class AffixOdds
         public double Total { get; } = Mods.Sum(entry => entry.Tiers.Sum(tier => tier.Weight ?? 0));
     }
 
-    public static Outcome Calculate(AffixItem item, CraftingOrb orb, int minLevel, OrbOmen? omen, SpecialMod? essence)
+    public static Outcome Calculate(AffixItem item, CraftingOrb orb, int minLevel, OrbOmen? omen, SpecialMod? essence, string? lord = null)
     {
         if (item.Lock is { } reason)
             return Outcome.Fail(reason);
         return orb.Effect switch
         {
-            OrbEffect.Add or OrbEffect.Upgrade or OrbEffect.Desecrate => Add(item, orb.Effect, minLevel, omen?.Kind),
+            OrbEffect.Add or OrbEffect.Upgrade or OrbEffect.Desecrate => Add(item, orb.Effect, minLevel, omen?.Kind, lord),
             OrbEffect.Essence when essence is null => Outcome.Fail(NothingFits),
             OrbEffect.Essence when IsOn(item, essence) => Outcome.Fail("Der Mod ist schon drauf."),
             OrbEffect.Essence when item.IsMagic => FreeKinds(item, item.Affixes, false, essence.Kind).Count > 0
@@ -43,7 +43,7 @@ internal static class AffixOdds
 
     private static Outcome Success(IReadOnlyList<ModOdds> mods) => new(null, mods, new Dictionary<ItemAffix, double>());
 
-    private static Outcome Add(AffixItem item, OrbEffect effect, int minLevel, string? side)
+    private static Outcome Add(AffixItem item, OrbEffect effect, int minLevel, string? side, string? lord)
     {
         var isMagic = item.IsMagic && effect != OrbEffect.Upgrade;
         var free = FreeKinds(item, item.Affixes, isMagic, side);
@@ -53,7 +53,9 @@ internal static class AffixOdds
         var draw = DrawFrom(item, item.Affixes, free, minLevel);
         var mods = Combine([(1, draw)]);
         if (effect == OrbEffect.Desecrate)
-            mods = [.. BoneMods(item, free, minLevel), .. mods.Select(WithoutChance)];
+            mods = lord is null
+                ? [.. BoneMods(item, free, minLevel), .. mods.Select(WithoutChance)]
+                : BoneMods(item, free, minLevel).Where(mod => mod.Lord == lord).ToList();
         return mods.Count == 0 ? Outcome.Fail(NothingFits) : Success(mods);
     }
 
@@ -160,7 +162,7 @@ internal static class AffixOdds
             .Where(mod => mod.Source == SpecialMod.BoneSource && kinds.Contains(mod.Kind) && !mod.Groups.Any(taken.Contains))
             .Where(mod => mod.Level <= item.Level && mod.Level >= minLevel)
             .OrderBy(mod => mod.Name, StringComparer.Ordinal)
-            .Select(mod => new ModOdds(mod.Name, mod.Kind, null, [new TierOdds(new PoolTier(1, mod.Level, null, mod.Text), true, null)]));
+            .Select(mod => new ModOdds(mod.Name, mod.Kind, null, [new TierOdds(new PoolTier(1, mod.Level, null, mod.Text), true, null)], mod.Lord));
     }
 
     private static ModOdds WithoutChance(ModOdds mod) =>

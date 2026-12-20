@@ -109,6 +109,9 @@ def load_weights(page):
     return weights, essences
 
 
+LORDS = ("Amanamu", "Kurgal", "Ulaman")
+
+
 def weight_of(weights, mod):
     found = weights.get((mod["Kind"], mod["name"], mod["required_level"]), {})
     weight = found.get(letters(mod["Text"]))
@@ -119,7 +122,7 @@ def weight_of(weights, mod):
 
 def special(mod, source):
     return {"Kind": mod["Kind"], "Groups": mod["groups"], "Name": label(mod["Text"]), "Level": mod["required_level"],
-            "Text": mod["Text"], "Source": source}
+            "Text": mod["Text"], "Source": source, "Lord": next((lord for lord in LORDS if lord in mod["name"]), None)}
 
 
 def build_pool(mods, base, weights, essences):

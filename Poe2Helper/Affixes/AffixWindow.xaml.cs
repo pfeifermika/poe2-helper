@@ -29,6 +29,7 @@ internal sealed partial class AffixWindow : SideWindow
     private string? _orb;
     private int _strength;
     private string? _omen;
+    private string? _lord;
     private SpecialMod? _essence;
     private string? _openMod;
 
@@ -116,18 +117,19 @@ internal sealed partial class AffixWindow : SideWindow
         var current = orbs.First(orb => orb.Label == _orb);
         var strength = current.Strengths.Count == 0 ? null : current.Strengths[Math.Min(_strength, current.Strengths.Count - 1)];
         var omen = current.Omens.FirstOrDefault(option => option.Label == _omen);
+        var lord = current.Lords?.FirstOrDefault(option => option.Label == _lord);
         var essences = CraftingOrbs.EssencesFor(item)
             .Where(essence => current.Effect != OrbEffect.Essence || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
             .ToList();
         _essence = essences.FirstOrDefault(mod => mod.Source == _essence?.Source && mod.Text == _essence?.Text) ?? essences.FirstOrDefault();
-        var outcome = AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence);
+        var outcome = AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence, lord?.Label);
 
         ShowSlots(Prefixes, AffixKind.Prefix, item, outcome);
         ShowSlots(Suffixes, AffixKind.Suffix, item, outcome);
         Rows.Children.Clear();
         if (item.Lock is null)
         {
-            ShowChoices(item, orbs, current, strength, omen);
+            ShowChoices(item, orbs, current, strength, omen, lord);
             if (current.Effect == OrbEffect.Essence)
                 ShowEssences(essences);
             else
@@ -174,7 +176,7 @@ internal sealed partial class AffixWindow : SideWindow
         }
     }
 
-    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb current, OrbStrength? strength, OrbOmen? omen)
+    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
     {
         OrbRow.Children.Clear();
         foreach (var orb in orbs)
@@ -212,19 +214,26 @@ internal sealed partial class AffixWindow : SideWindow
             segment.Margin = new Thickness(0, 6, 0, 0);
             Omens.Children.Add(segment);
         }
+        if (current.Lords is { Count: > 0 } lords)
+        {
+            var segment = CreateSegment(lords.Select(option => CreateOmenChoice(option, option == lord, () => _lord = option.Label))
+                .Prepend(CreateChoice("SegmentButton", "Ohne Omen", lord is null, () => _lord = null)));
+            segment.Margin = new Thickness(0, 6, 0, 0);
+            Omens.Children.Add(segment);
+        }
 
         Cost.Children.Clear();
-        string[] all = omen is null ? [used] : [used, omen.Item];
+        string[] all = [used, .. new[] { omen?.Item, lord?.Item }.OfType<string>()];
         Cost.Children.Add(CreatePrice(_prices.FindTotals([all])[0], 24, 30));
     }
 
-    private RadioButton CreateOmenChoice(OrbOmen omen, bool isChecked)
+    private RadioButton CreateOmenChoice(OrbOmen omen, bool isChecked, Action? choose = null)
     {
         var icon = CreateIcon(omen.Item, 24);
         icon.Margin = new Thickness(0, 0, 5, 0);
         var label = new TextBlock { Text = omen.Label, VerticalAlignment = VerticalAlignment.Center };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, label } };
-        var button = CreateChoice("SegmentButton", content, isChecked, () => _omen = omen.Label);
+        var button = CreateChoice("SegmentButton", content, isChecked, choose ?? (() => _omen = omen.Label));
         button.ToolTip = omen.Item;
         AutomationProperties.SetName(button, omen.Item);
         return button;
@@ -233,14 +242,15 @@ internal sealed partial class AffixWindow : SideWindow
     private void ShowMods(AffixItem item, IReadOnlyList<ModOdds> mods)
     {
         var marked = mods.Where(mod => _settings.MarkedMods.Contains(mod.Key)).ToList();
+        var hasLords = mods.Any(mod => mod.Lord is not null);
         foreach (var mod in marked)
-            AddMod(item, mod, true);
+            AddMod(item, mod, true, hasLords);
         if (marked.Count > 1 && marked.Any(mod => mod.Chance is not null))
             AddTotal(marked.Any(mod => mod.Chance is null) ? null : marked.Sum(mod => mod.Chance));
         if (marked.Count > 0 && marked.Count < mods.Count)
             Rows.Children.Add(new Border { Height = 10 });
         foreach (var mod in mods.Except(marked))
-            AddMod(item, mod, false);
+            AddMod(item, mod, false, hasLords);
     }
 
     private void AddTotal(double? chance)
@@ -257,7 +267,7 @@ internal sealed partial class AffixWindow : SideWindow
         });
     }
 
-    private void AddMod(AffixItem item, ModOdds mod, bool isMarked)
+    private void AddMod(AffixItem item, ModOdds mod, bool isMarked, bool hasLords)
     {
         var star = new ToggleButton { Style = (Style)FindResource("StarButton"), IsChecked = isMarked };
         star.Click += (_, _) =>
@@ -274,6 +284,12 @@ internal sealed partial class AffixWindow : SideWindow
         AddRight(content, CreateNumber(Percent(mod.Chance), "TextBrush", 19, TextAlignment.Right), 66);
         AddRight(content, CreateNumber(TierRange(mod), "TextBrush", 17), 52);
         AddRight(content, CreateKind(mod.Kind), 48);
+        if (hasLords)
+        {
+            var lord = CreateText(mod.Lord ?? "", 16);
+            lord.Foreground = Find("MutedBrush");
+            AddRight(content, lord, 80);
+        }
         content.Children.Add(CreateText(mod.Name, 17));
 
         var isOpen = _openMod == mod.Key;
