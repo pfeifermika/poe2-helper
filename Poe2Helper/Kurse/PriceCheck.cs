@@ -65,6 +65,10 @@ internal sealed class PriceCheck(RateService service)
         }
     }
 
+    // Zum Vergleichen und Zusammenzählen über Einheiten hinweg
+    public double? FindExalted(string name) =>
+        service.Rates is { } rates && new ItemList(rates, service.Catalog).FindByName(name) is { } item ? item.Price.Exalted : null;
+
     public string? FindImage(string name) => service.Catalog.Kinds.GetValueOrDefault(name)?.Image;
 
     private static ValueTier TierOf(string unit) => unit switch

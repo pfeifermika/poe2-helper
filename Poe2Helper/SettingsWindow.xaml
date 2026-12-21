@@ -254,6 +254,48 @@
             </StackPanel>
         </Border>
 
+        <TextBlock Text="Claude" Style="{StaticResource SectionTitle}" />
+        <Border Style="{StaticResource Section}">
+            <StackPanel Style="{StaticResource SectionRows}">
+                <Border Style="{StaticResource Row}">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Right">
+                            <Border x:Name="ClaudeReady" Width="170" Height="36" CornerRadius="5" Background="#2D3236">
+                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Text="Angemeldet"
+                                           Foreground="{StaticResource MutedBrush}" />
+                            </Border>
+                            <Button x:Name="ClaudeAction" Style="{StaticResource FieldButton}" Click="OnClaudeActionClick" />
+                        </Grid>
+                        <TextBlock Text="Claude Code" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <StackPanel x:Name="ClaudeOptions">
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <CheckBox x:Name="ClaudeChatChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                      AutomationProperties.Name="Im Claude-Chat nutzen" Click="OnClaudeChatClick" />
+                            <TextBlock Text="Im Claude-Chat nutzen" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <ComboBox x:Name="ClaudeModelChoice" DockPanel.Dock="Right" Width="170" Height="36" FontSize="16"
+                                      Template="{StaticResource LeagueBox}" ItemContainerStyle="{StaticResource LeagueItem}"
+                                      Foreground="{StaticResource TextBrush}" FocusVisualStyle="{x:Null}"
+                                      AutomationProperties.Name="Modell" SelectionChanged="OnClaudeModelSelected">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="Modell" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <TextBlock Text="App" Style="{StaticResource SectionTitle}" />
         <Border Style="{StaticResource Section}">
             <StackPanel Style="{StaticResource SectionRows}">

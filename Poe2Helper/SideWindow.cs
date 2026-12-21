@@ -38,6 +38,9 @@ internal abstract class SideWindow : Window
 
     protected virtual bool CanResize(bool vertical) => false;
 
+    // Fenster mit Eingabefeld brauchen die Tastatur und nehmen dem Spiel den Fokus
+    protected virtual bool TakesFocus => false;
+
     // Gibt die Größe zurück, die das Fenster tatsächlich bekommen hat
     protected virtual Size Resize(double width, double height) => new(ActualWidth, ActualHeight);
 
@@ -198,8 +201,10 @@ internal abstract class SideWindow : Window
     {
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
-        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
-        HwndSource.FromHwnd(handle)!.AddHook(KeepGameActive);
+        var style = TakesFocus ? WS_EX_TOOLWINDOW : WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | style);
+        if (!TakesFocus)
+            HwndSource.FromHwnd(handle)!.AddHook(KeepGameActive);
     }
 
     private static IntPtr KeepGameActive(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

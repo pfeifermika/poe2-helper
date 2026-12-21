@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Poe2Helper.Assistant;
 using Poe2Helper.Buffs;
 using Poe2Helper.Kurse;
 
@@ -16,6 +19,12 @@ internal sealed partial class SettingsWindow : Window
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
     private static readonly Duration ProgressStep = TimeSpan.FromMilliseconds(150);
+
+    private sealed record ModelOption(string Name, string? Value);
+
+    private static readonly ModelOption[] Models =
+        [new("Standard", null), new("Sonnet", "sonnet"), new("Opus", "opus"), new("Haiku", "haiku")];
+    private readonly AppSettings _settings;
     private readonly RateService _rates;
     private readonly BuffTimer _buffs;
     private readonly AppUpdates _updates;
@@ -24,12 +33,15 @@ internal sealed partial class SettingsWindow : Window
     private readonly OnOffSetting[] _checks;
     private HotkeyRow? _recording;
     private bool _isShowingLeagues;
+    private ClaudeState? _claude;
+    private bool _isCheckingClaude;
 
     public SettingsWindow(
-        RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
+        AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
         HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
+        _settings = settings;
         _rates = rates;
         _buffs = buffs;
         _updates = updates;
@@ -52,6 +64,72 @@ internal sealed partial class SettingsWindow : Window
         ShowUpdate();
         _rates.Changed += ShowLeagues;
         ShowLeagues();
+        ClaudeModelChoice.ItemsSource = Models;
+        ClaudeModelChoice.SelectedItem = Models.FirstOrDefault(option => option.Value == settings.ClaudeModel) ?? Models[0];
+        ShowClaude();
+        // Nach der Anmeldung im eigenen Fenster kommt man hierher zurück
+        Activated += (_, _) => CheckClaude();
+    }
+
+    private void ShowClaude()
+    {
+        ClaudeReady.Visibility = _claude == ClaudeState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeAction.Visibility = _claude is ClaudeState.Missing or ClaudeState.LoggedOut ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeAction.Content = _claude == ClaudeState.Missing ? "Installieren" : "Anmelden";
+        ClaudeOptions.Visibility = _claude is ClaudeState.Ready or ClaudeState.LoggedOut ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void CheckClaude()
+    {
+        if (_isCheckingClaude)
+            return;
+        _isCheckingClaude = true;
+        try
+        {
+            _claude = await ClaudeCode.GetStateAsync();
+            ShowClaude();
+            ClaudeChatChoice.IsEnabled = false;
+            ClaudeChatChoice.IsChecked = _claude != ClaudeState.Missing && await ClaudeCode.IsRegisteredAsync();
+            ClaudeChatChoice.IsEnabled = true;
+        }
+        catch (Exception e) when (e is ClaudeException or IOException or Win32Exception or InvalidOperationException)
+        {
+            _claude = ClaudeState.Missing;
+            ShowClaude();
+        }
+        finally
+        {
+            _isCheckingClaude = false;
+        }
+    }
+
+    private void OnClaudeActionClick(object sender, RoutedEventArgs e)
+    {
+        if (_claude == ClaudeState.Missing)
+            Process.Start(new ProcessStartInfo(ClaudeCode.InstallUrl) { UseShellExecute = true });
+        else
+            ClaudeCode.Login();
+    }
+
+    private async void OnClaudeChatClick(object sender, RoutedEventArgs e)
+    {
+        ClaudeChatChoice.IsEnabled = false;
+        try
+        {
+            await ClaudeCode.SetRegisteredAsync(ClaudeChatChoice.IsChecked == true);
+            ClaudeChatChoice.IsChecked = await ClaudeCode.IsRegisteredAsync();
+        }
+        catch (Exception error) when (error is ClaudeException or IOException or Win32Exception or InvalidOperationException)
+        {
+            ClaudeChatChoice.IsChecked = false;
+        }
+        ClaudeChatChoice.IsEnabled = true;
+    }
+
+    private void OnClaudeModelSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (ClaudeModelChoice.SelectedItem is ModelOption option && option.Value != _settings.ClaudeModel)
+            _settings.Change(() => _settings.ClaudeModel = option.Value);
     }
 
     private void ShowSwitches()

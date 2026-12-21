@@ -11,6 +11,12 @@ internal static class Program
         // Muss zuerst laufen, bei Installation und Update endet die App hier
         VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
 
+        if (args is [Assistant.AssistantServer.Argument])
+        {
+            Assistant.AssistantServer.Run();
+            return;
+        }
+
         using var mutex = new Mutex(true, @"Local\Poe2Helper", out var isFirstInstance);
         if (!isFirstInstance)
             return;

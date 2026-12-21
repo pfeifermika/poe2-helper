@@ -149,6 +149,12 @@
             <DockPanel DockPanel.Dock="Top" Margin="16,4,4,0">
                 <Button DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="Schließen"
                         AutomationProperties.Name="Schließen" Click="OnCloseClick" />
+                <Button x:Name="AskButton" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource RowButton}" Click="OnAskClick">
+                    <Border Height="32" Padding="12,0" CornerRadius="5" BorderThickness="1" BorderBrush="{StaticResource BorderLineBrush}"
+                            Background="{StaticResource SurfaceBrush}">
+                        <TextBlock Text="Claude fragen" FontSize="16" VerticalAlignment="Center" />
+                    </Border>
+                </Button>
                 <TextBlock x:Name="ItemLevel" DockPanel.Dock="Right" Margin="6,0,8,0" Style="{StaticResource Number}"
                            Foreground="{StaticResource MutedBrush}" />
                 <TextBlock DockPanel.Dock="Right" Text="Item Level" Margin="12,0,0,0" VerticalAlignment="Center"

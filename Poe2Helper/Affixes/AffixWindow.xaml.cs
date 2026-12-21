@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Poe2Helper.Assistant;
 using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Affixes;
@@ -34,6 +35,8 @@ internal sealed partial class AffixWindow : SideWindow
     private (string, string, int?)? _marked;
     private SpecialMod? _essence;
     private string? _openMod;
+
+    public event Action? AskRequested;
 
     protected override WindowOffset? SavedPosition
     {
@@ -97,6 +100,7 @@ internal sealed partial class AffixWindow : SideWindow
             _marked = null;
         }
         _item = item;
+        AskButton.Visibility = VisibleWhen(ClaudeCode.Find() is not null);
 
         var orbs = CraftingOrbs.For(item);
         var current = orbs.FirstOrDefault(orb => orb.Label == _orb);
@@ -383,6 +387,30 @@ internal sealed partial class AffixWindow : SideWindow
             Rows.Children.Add(button);
         }
     }
+
+    private void OnAskClick(object sender, RoutedEventArgs e) => AskRequested?.Invoke();
+
+    // Übernimmt Orb, Stärke und Omen eines Schritts von Claude, wenn es ihn hier gibt
+    public void ShowStep(CraftStep step)
+    {
+        if (_item is not { } item || CraftingOrbs.For(item).FirstOrDefault(orb => Same(orb.Label, step.Orb)) is not { } orb)
+            return;
+        _orb = orb.Label;
+        _openMod = null;
+        var strength = orb.Strengths.ToList().FindIndex(option => Same(option.Label, step.Strength));
+        if (strength >= 0)
+            _strength = strength;
+        _omen = orb.Omens.FirstOrDefault(option => Same(option.Label, step.Omen))?.Label;
+        _lord = orb.Lords?.FirstOrDefault(option => Same(option.Label, step.Lord))?.Label;
+        if (step.Essence is { } essence)
+            _essence = CraftingOrbs.EssencesFor(item).FirstOrDefault(option => option.Source.Contains(essence, StringComparison.OrdinalIgnoreCase)) ?? _essence;
+        if (step.MarkedMod is { } mod)
+            _marked = item.Affixes.FirstOrDefault(affix => Same(affix.Name, mod))?.Identity ?? _marked;
+        Scroller.ScrollToTop();
+        Refresh();
+    }
+
+    private static bool Same(string label, string? wanted) => wanted is not null && label.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private RadioButton CreateChoice(string style, object content, bool isChecked, Action choose)
     {

@@ -28,11 +28,12 @@ internal sealed class TrayApplication : IDisposable
     private readonly ContextMenuStrip _menu = new();
     private readonly NotifyIcon _icon;
     private readonly HotkeySetting[] _hotkeys;
+    private readonly AppSettings _settings;
     private SettingsWindow? _settingsWindow;
 
     public TrayApplication(Action exit)
     {
-        var settings = AppSettings.Load();
+        var settings = _settings = AppSettings.Load();
         _exchangeRates = new ExchangeRates(settings);
         _checkKey = new CheckKey(settings.CheckHotkey, _keyboard, combo => settings.Change(() => settings.CheckHotkey = combo));
         _itemChecker = new ItemChecker(_exchangeRates.Prices, settings, _checkKey);
@@ -63,8 +64,10 @@ internal sealed class TrayApplication : IDisposable
         SetInGame(GameWindow.FindActive() is not null);
         _foreground.Changed += window =>
         {
-            // Diese Fenster gehören zum Spiel dazu
-            if (!_genesis.IsWindow(window) && !_affixes.IsWindow(window))
+            // Diese Fenster gehören zum Spiel dazu. Beim Tippen im Chat ruhen die Tasten, die Fenster bleiben.
+            if (_affixes.IsChat(window))
+                SetInGame(false, keepWindows: true);
+            else if (!_genesis.IsWindow(window) && !_affixes.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
         };
         var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();
@@ -75,14 +78,16 @@ internal sealed class TrayApplication : IDisposable
     }
 
     // Außerhalb des Spiels gehören die Tasten anderen Programmen, etwa F5 zum Neuladen
-    private void SetInGame(bool isInGame)
+    private void SetInGame(bool isInGame, bool keepWindows = false)
     {
         _exchangeRates.SetInGame(isInGame);
         _checkKey.SetInGame(isInGame);
         _hideout.Hotkey.SetActive(isInGame);
+        _buffs.SetInGame(isInGame);
+        if (keepWindows)
+            return;
         _genesis.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
-        _buffs.SetInGame(isInGame);
     }
 
     private ToolStripMenuItem CreateUpdateItem()
@@ -114,7 +119,7 @@ internal sealed class TrayApplication : IDisposable
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(
-                _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _affixes.OnOff, _well.OnOff, _expedition.OnOff,
+                _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _affixes.OnOff, _well.OnOff, _expedition.OnOff,
                 _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey], _buffs, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();

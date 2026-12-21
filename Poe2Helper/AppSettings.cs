@@ -24,6 +24,10 @@ internal sealed class AppSettings
     public WindowOffset? AffixPosition { get; set; }
     public WindowSize? AffixSize { get; set; }
     public HashSet<string> MarkedMods { get; set; } = [];
+    // null = Standard von Claude Code
+    public string? ClaudeModel { get; set; }
+    public WindowOffset? ClaudePosition { get; set; }
+    public WindowSize? ClaudeSize { get; set; }
     public bool IsHideoutOn { get; set; } = true;
     public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;
     public bool IsGenesisOn { get; set; } = true;

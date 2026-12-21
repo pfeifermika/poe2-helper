@@ -1,0 +1,52 @@
+using System.Text.Json;
+
+namespace Poe2Helper.Assistant;
+
+internal sealed record CraftStep(
+    string Title, string? Detail, double? Chance, string? Cost, string[]? Items,
+    string? Orb, string? Strength, string? Omen, string? Lord, string? Essence, string? MarkedMod);
+
+internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps, string? Total, string? Note)
+{
+    public const string Schema = """
+        {"type":"object","additionalProperties":false,"required":["text","steps","total","note"],
+         "properties":{
+          "text":{"type":"string"},
+          "steps":{"type":"array","items":{"type":"object","additionalProperties":false,
+            "required":["title","detail","chance","cost","items","orb","strength","omen","lord","essence","markedMod"],
+            "properties":{
+             "title":{"type":"string"},"detail":{"type":["string","null"]},"chance":{"type":["number","null"]},
+             "cost":{"type":["string","null"]},"items":{"type":"array","items":{"type":"string"}},
+             "orb":{"type":["string","null"]},"strength":{"type":["string","null"]},"omen":{"type":["string","null"]},
+             "lord":{"type":["string","null"]},"essence":{"type":["string","null"]},"markedMod":{"type":["string","null"]}}}},
+          "total":{"type":["string","null"]},"note":{"type":["string","null"]}}}
+        """;
+
+    // Was Claude gerade tut, für die Anzeige während der Arbeit: (läuft, erledigt)
+    public static (string Running, string Done) Describe(string tool, JsonElement input)
+    {
+        string? Read(string name) => input.ValueKind == JsonValueKind.Object && input.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        switch (tool.Split("__").Last())
+        {
+            case "current_item":
+                return ("Liest das Item", "Item gelesen");
+            case "crafting_rules":
+                return ("Liest die Regeln", "Regeln gelesen");
+            case "mod_pool":
+                return ("Liest die Mods der Basis", "Mods der Basis gelesen");
+            case "prices":
+                return ("Holt Preise", "Preise geholt");
+            case "orb_outcomes":
+                var orb = string.Join(" ", new[] { Read("strength"), Read("orb") }.Where(part => !string.IsNullOrEmpty(part)));
+                var extra = new[] { Read("omen"), Read("lord"), Read("essence"), Read("markedMod") }.Where(part => !string.IsNullOrEmpty(part));
+                var name = string.Join(" + ", new[] { orb }.Concat(extra));
+                return ($"Rechnet {name}", $"{name} gerechnet");
+            case "StructuredOutput":
+                return ("Schreibt die Antwort", "Antwort geschrieben");
+            default:
+                return ($"Nutzt {tool}", $"{tool} genutzt");
+        }
+    }
+}
