@@ -6,6 +6,11 @@
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" Background="{StaticResource BackgroundBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="18" Foreground="{StaticResource TextBrush}">
     <Window.Resources>
+        <!-- Liegt im Rand neben dem Inhalt und nimmt ihm keinen Platz -->
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}">
+            <Setter Property="Margin" Value="-14,0,4,0" />
+        </Style>
+
         <Style x:Key="FieldButton" TargetType="ButtonBase">
             <Setter Property="Width" Value="170" />
             <Setter Property="Height" Value="36" />
@@ -83,6 +88,10 @@
                     <Border Width="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Margin="0,4,0,0"
                             CornerRadius="5" Background="{StaticResource BackgroundBrush}"
                             BorderBrush="{StaticResource BorderLineBrush}" BorderThickness="1">
+                        <Border.Resources>
+                            <!-- Die Leiste des Fensters passt hier nicht -->
+                            <Style TargetType="ScrollBar" />
+                        </Border.Resources>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsPresenter />
                         </ScrollViewer>
@@ -199,161 +208,163 @@
             </Border>
         </DataTemplate>
     </Window.Resources>
-    <StackPanel Margin="24,20">
-        <TextBlock Text="Kurse" Margin="0,0,0,8" Style="{StaticResource SectionTitle}" />
-        <Border Style="{StaticResource Section}">
-            <StackPanel Style="{StaticResource SectionRows}">
-                <Border Style="{StaticResource Row}">
-                    <DockPanel>
-                        <ComboBox x:Name="LeagueChoice" DockPanel.Dock="Right" Width="280" Height="36" FontSize="16"
-                                  Template="{StaticResource LeagueBox}" ItemContainerStyle="{StaticResource LeagueItem}"
-                                  Foreground="{StaticResource TextBrush}" FocusVisualStyle="{x:Null}"
-                                  AutomationProperties.Name="Liga" SelectionChanged="OnLeagueSelected">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBlock Text="Liga" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-                <ContentControl x:Name="RateKey" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
-            </StackPanel>
-        </Border>
-
-        <TextBlock Text="Helfer" Style="{StaticResource SectionTitle}" />
-        <Border Style="{StaticResource Section}">
-            <StackPanel Style="{StaticResource SectionRows}">
-                <ContentControl x:Name="CheckKeyRow" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
-                <ItemsControl x:Name="Switches" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
-                <ItemsControl x:Name="Hotkeys" Focusable="False" ItemTemplate="{StaticResource KeyRow}" />
-            </StackPanel>
-        </Border>
-
-        <TextBlock Text="Timer" Style="{StaticResource SectionTitle}" />
-        <Border Style="{StaticResource Section}">
-            <StackPanel Style="{StaticResource SectionRows}">
-                <Border Style="{StaticResource Row}">
-                    <DockPanel>
-                        <CheckBox x:Name="BuffChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
-                                  AutomationProperties.Name="Arcane Surge" Click="OnBuffClick" />
-                        <TextBlock Text="Arcane Surge" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-                <StackPanel Visibility="{Binding IsChecked, ElementName=BuffChoice, Converter={StaticResource VisibleWhenOn}}">
-                    <ContentControl x:Name="BuffKey" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
+    <ScrollViewer x:Name="Scroller" Focusable="False" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20">
+            <TextBlock Text="Kurse" Margin="0,0,0,8" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Section}">
+                <StackPanel Style="{StaticResource SectionRows}">
                     <Border Style="{StaticResource Row}">
                         <DockPanel>
-                            <ToggleButton x:Name="BuffPosition" DockPanel.Dock="Right" Style="{StaticResource FieldButton}"
-                                          Content="Verschieben" Click="OnBuffPositionClick" />
-                            <TextBlock Text="Position" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Border>
-                </StackPanel>
-            </StackPanel>
-        </Border>
-
-        <TextBlock Text="Claude" Style="{StaticResource SectionTitle}" />
-        <Border Style="{StaticResource Section}">
-            <StackPanel Style="{StaticResource SectionRows}">
-                <Border Style="{StaticResource Row}">
-                    <DockPanel>
-                        <Grid DockPanel.Dock="Right">
-                            <Border x:Name="ClaudeReady" Width="170" Height="36" CornerRadius="5" Background="#2D3236">
-                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Text="Angemeldet"
-                                           Foreground="{StaticResource MutedBrush}" />
-                            </Border>
-                            <Button x:Name="ClaudeAction" Style="{StaticResource FieldButton}" Click="OnClaudeActionClick" />
-                        </Grid>
-                        <TextBlock Text="Claude Code" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-                <StackPanel x:Name="ClaudeOptions">
-                    <Border Style="{StaticResource Row}">
-                        <DockPanel>
-                            <CheckBox x:Name="ClaudeChatChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
-                                      AutomationProperties.Name="Im Claude-Chat nutzen" Click="OnClaudeChatClick" />
-                            <TextBlock Text="Im Claude-Chat nutzen" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Border>
-                    <Border Style="{StaticResource Row}">
-                        <DockPanel>
-                            <ComboBox x:Name="ClaudeModelChoice" DockPanel.Dock="Right" Width="170" Height="36" FontSize="16"
+                            <ComboBox x:Name="LeagueChoice" DockPanel.Dock="Right" Width="280" Height="36" FontSize="16"
                                       Template="{StaticResource LeagueBox}" ItemContainerStyle="{StaticResource LeagueItem}"
                                       Foreground="{StaticResource TextBrush}" FocusVisualStyle="{x:Null}"
-                                      AutomationProperties.Name="Modell" SelectionChanged="OnClaudeModelSelected">
+                                      AutomationProperties.Name="Liga" SelectionChanged="OnLeagueSelected" PreviewMouseWheel="OnChoiceWheel">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                            <TextBlock Text="Modell" VerticalAlignment="Center" />
+                            <TextBlock Text="Liga" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ContentControl x:Name="RateKey" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Helfer" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Section}">
+                <StackPanel Style="{StaticResource SectionRows}">
+                    <ContentControl x:Name="CheckKeyRow" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
+                    <ItemsControl x:Name="Switches" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
+                    <ItemsControl x:Name="Hotkeys" Focusable="False" ItemTemplate="{StaticResource KeyRow}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Timer" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Section}">
+                <StackPanel Style="{StaticResource SectionRows}">
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <CheckBox x:Name="BuffChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                      AutomationProperties.Name="Arcane Surge" Click="OnBuffClick" />
+                            <TextBlock Text="Arcane Surge" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Visibility="{Binding IsChecked, ElementName=BuffChoice, Converter={StaticResource VisibleWhenOn}}">
+                        <ContentControl x:Name="BuffKey" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
+                        <Border Style="{StaticResource Row}">
+                            <DockPanel>
+                                <ToggleButton x:Name="BuffPosition" DockPanel.Dock="Right" Style="{StaticResource FieldButton}"
+                                              Content="Verschieben" Click="OnBuffPositionClick" />
+                                <TextBlock Text="Position" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Claude" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Section}">
+                <StackPanel Style="{StaticResource SectionRows}">
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Right">
+                                <Border x:Name="ClaudeReady" Width="170" Height="36" CornerRadius="5" Background="#2D3236">
+                                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Text="Angemeldet"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </Border>
+                                <Button x:Name="ClaudeAction" Style="{StaticResource FieldButton}" Click="OnClaudeActionClick" />
+                            </Grid>
+                            <TextBlock Text="Claude Code" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <StackPanel x:Name="ClaudeOptions">
+                        <Border Style="{StaticResource Row}">
+                            <DockPanel>
+                                <CheckBox x:Name="ClaudeChatChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                          AutomationProperties.Name="Im Claude-Chat nutzen" Click="OnClaudeChatClick" />
+                                <TextBlock Text="Im Claude-Chat nutzen" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource Row}">
+                            <DockPanel>
+                                <ComboBox x:Name="ClaudeModelChoice" DockPanel.Dock="Right" Width="170" Height="36" FontSize="16"
+                                          Template="{StaticResource LeagueBox}" ItemContainerStyle="{StaticResource LeagueItem}"
+                                          Foreground="{StaticResource TextBrush}" FocusVisualStyle="{x:Null}"
+                                          AutomationProperties.Name="Modell" SelectionChanged="OnClaudeModelSelected" PreviewMouseWheel="OnChoiceWheel">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock Text="Modell" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="App" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Section}">
+                <StackPanel Style="{StaticResource SectionRows}">
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <CheckBox x:Name="AutostartChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
+                                      AutomationProperties.Name="Mit Windows starten" Click="OnAutostartClick" />
+                            <TextBlock Text="Mit Windows starten" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Row}">
+                        <DockPanel>
+                            <Grid x:Name="UpdateArea" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Button x:Name="UpdateButton" Style="{StaticResource FieldButton}" Click="OnUpdateClick">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path x:Name="UpdateSpinner" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
+                                              Data="M8,1 A7,7 0 1 1 1,8" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"
+                                              RenderTransformOrigin="0.5,0.5">
+                                            <Path.RenderTransform>
+                                                <RotateTransform />
+                                            </Path.RenderTransform>
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsVisible" Value="True">
+                                                            <Trigger.EnterActions>
+                                                                <BeginStoryboard x:Name="Spin">
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                         From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever" />
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.EnterActions>
+                                                            <Trigger.ExitActions>
+                                                                <StopStoryboard BeginStoryboardName="Spin" />
+                                                            </Trigger.ExitActions>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <TextBlock x:Name="UpdateText" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Border x:Name="UpdateProgress" Width="0" HorizontalAlignment="Left" CornerRadius="5" Opacity="0.35"
+                                        Background="{StaticResource AccentBrush}" IsHitTestVisible="False" />
+                            </Grid>
+                            <TextBlock x:Name="VersionText" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
-        </Border>
+            </Border>
 
-        <TextBlock Text="App" Style="{StaticResource SectionTitle}" />
-        <Border Style="{StaticResource Section}">
-            <StackPanel Style="{StaticResource SectionRows}">
-                <Border Style="{StaticResource Row}">
-                    <DockPanel>
-                        <CheckBox x:Name="AutostartChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
-                                  AutomationProperties.Name="Mit Windows starten" Click="OnAutostartClick" />
-                        <TextBlock Text="Mit Windows starten" VerticalAlignment="Center" />
-                    </DockPanel>
-                </Border>
-                <Border Style="{StaticResource Row}">
-                    <DockPanel>
-                        <Grid x:Name="UpdateArea" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
-                            <Button x:Name="UpdateButton" Style="{StaticResource FieldButton}" Click="OnUpdateClick">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path x:Name="UpdateSpinner" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"
-                                          Data="M8,1 A7,7 0 1 1 1,8" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"
-                                          RenderTransformOrigin="0.5,0.5">
-                                        <Path.RenderTransform>
-                                            <RotateTransform />
-                                        </Path.RenderTransform>
-                                        <Path.Style>
-                                            <Style TargetType="Path">
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsVisible" Value="True">
-                                                        <Trigger.EnterActions>
-                                                            <BeginStoryboard x:Name="Spin">
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
-                                                                                     From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </Trigger.EnterActions>
-                                                        <Trigger.ExitActions>
-                                                            <StopStoryboard BeginStoryboardName="Spin" />
-                                                        </Trigger.ExitActions>
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Path.Style>
-                                    </Path>
-                                    <TextBlock x:Name="UpdateText" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <Border x:Name="UpdateProgress" Width="0" HorizontalAlignment="Left" CornerRadius="5" Opacity="0.35"
-                                    Background="{StaticResource AccentBrush}" IsHitTestVisible="False" />
-                        </Grid>
-                        <TextBlock x:Name="VersionText" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    </DockPanel>
-                </Border>
-            </StackPanel>
-        </Border>
-
-        <!-- Verlangt GGG -->
-        <TextBlock Margin="0,16,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                   Text="This product isn't affiliated with or endorsed by Grinding Gear Games in any way." />
-        <!-- Verlangt die Lizenz -->
-        <TextBlock Margin="0,4,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                   Text="Affix-Gewichte: poe2db.tw, CC BY-NC-SA 3.0" />
-    </StackPanel>
+            <!-- Verlangt GGG -->
+            <TextBlock Margin="0,16,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Text="This product isn't affiliated with or endorsed by Grinding Gear Games in any way." />
+            <!-- Verlangt die Lizenz -->
+            <TextBlock Margin="0,4,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Text="Affix-Gewichte: poe2db.tw, CC BY-NC-SA 3.0" />
+        </StackPanel>
+    </ScrollViewer>
 </Window>

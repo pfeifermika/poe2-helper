@@ -69,6 +69,7 @@ internal sealed partial class SettingsWindow : Window
         ShowClaude();
         // Nach der Anmeldung im eigenen Fenster kommt man hierher zurück
         Activated += (_, _) => CheckClaude();
+        Loaded += (_, _) => KeepOnScreen();
     }
 
     private void ShowClaude()
@@ -275,11 +276,58 @@ internal sealed partial class SettingsWindow : Window
         StopRecording();
     }
 
+    // Ein geschlossenes Auswahlfeld würde beim Scrollen seine Auswahl wechseln
+    private void OnChoiceWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Scroller.ScrollableHeight == 0 || ((ComboBox)sender).IsDropDownOpen)
+            return;
+        e.Handled = true;
+        Scroller.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent });
+    }
+
+    // Platz auf dem Bildschirm des Fensters, in der Einheit von Top und Height
+    private (double Top, double Height) WorkArea()
+    {
+        var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        return (area.Top / scale, area.Height / scale);
+    }
+
+    private void LimitHeight() => MaxHeight = WorkArea().Height;
+
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+        LimitHeight();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        LimitHeight();
+    }
+
+    // Zeilen kommen auch später dazu, etwa die von Claude
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        // Vorher zentriert WPF das Fenster noch
+        if (IsLoaded)
+            KeepOnScreen();
+    }
+
+    private void KeepOnScreen()
+    {
+        var area = WorkArea();
+        Top = Math.Max(area.Top, Math.Min(Top, area.Top + area.Height - ActualHeight));
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         var isDark = 1;
         DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref isDark, sizeof(int));
+        LimitHeight();
     }
 
     protected override void OnClosed(EventArgs e)
