@@ -188,9 +188,12 @@ internal sealed partial class ItemList
 
     private static bool IsShortAlias(string text) => text.Length <= ShortAlias && Aliases.ContainsKey(text);
 
+    // Regal Orb vor Greater und Perfect Regal Orb
     private List<ExchangeItem> Match(string[] typed, Func<string, string, bool> matches) => _searchable
         .Where(entry => typed.All(text => entry.Words.Any(word => matches(text, word))))
         .Select(entry => entry.Item)
+        .GroupBy(item => VariantPattern().Replace(item.Name, ""))
+        .SelectMany(family => family.OrderBy(item => item.Name != family.Key))
         .ToList();
 
     private static string[] WordsOf(string text) =>
@@ -233,6 +236,9 @@ internal sealed partial class ItemList
 
     [GeneratedRegex(@"^(?<name>.+?)\s+(?:in|zu|to)(?:\s+(?<target>.*))?$", RegexOptions.IgnoreCase)]
     private static partial Regex ConversionPattern();
+
+    [GeneratedRegex("^(Lesser|Greater|Perfect) ")]
+    private static partial Regex VariantPattern();
 
     [GeneratedRegex(@"^\d{1,3}(\.\d{3})+$")]
     private static partial Regex ThousandsPattern();
