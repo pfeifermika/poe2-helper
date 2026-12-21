@@ -18,6 +18,8 @@ internal sealed record ItemAffix(
 {
     public (string, string, int?) Identity => (Kind, Name, Tier);
 
+    public string Key => $"{Kind} {Name}";
+
     public bool IsBlood => Source == SpecialMod.BloodSource;
 }
 
@@ -32,6 +34,9 @@ internal sealed partial record AffixItem(
     // Einzelne Wörter wie "an additional" weichen vom Text in den Daten ab
     private const int MaxTextErrors = 3;
     private const int MinTolerantLength = 20;
+
+    // Zu welchem Item ein Gespräch gehört
+    public string TalkKey => $"{Name}|{Base}|{Level}";
 
     public int SlotsFor(string kind, bool isMagic)
     {

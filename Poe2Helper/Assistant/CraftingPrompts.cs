@@ -17,9 +17,34 @@ internal sealed class CraftingPrompts
         Sag auch, wann man besser aufhört.
         """;
 
+    // Für den Knopf "Markiertes umsetzen"
+    public const string PlanAsk = """
+        Plane, wie der Spieler genau das umsetzt, was er markiert hat, hol Item und Vergleich dafür neu.
+        Die Mods mit isUnwanted sollen möglichst alle weg, von den goalMods sollen möglichst viele dazukommen.
+        Ohne isUnwanted nur Schritte ohne keepLoss, also freie Plätze füllen. Ist dann nichts möglich, keine Schritte
+        und in text, dass er zuerst ankreuzen soll, was weg kann. Schlag dafür keinen Mod vor.
+        Gibt es isUnwanted und essenceGoals, hat der Spieler diese Essenzen bewusst gewählt. Je Mod mit isUnwanted kommt eine davon als eigener Schritt
+        in den Plan, die günstigste zuerst, auch wenn ihr Risiko hoch ist. Forgemark nur für die isUnwanted, die dann übrig sind.
+        Passen keine goalMods, such dir die sinnvollsten Mods als goals.
+        idea: die beste Möglichkeit außerhalb der Markierungen, die zu diesem Item passt, z. B. ein starker anderer Mod,
+        eine Essenz oder Desecration, mit Orb und Mod. Nur null, wenn wirklich nichts passt.
+        """;
+
+    // Für den Knopf "Verbessern"
+    public const string IdeasAsk = """
+        Was kann der Spieler aus diesem Item noch machen? Hol Item und Vergleich dafür neu.
+        Schlag zwei oder drei Wege vor, die einander nicht voraussetzen, den lohnendsten zuerst, je Weg ein Eintrag in steps.
+        Jeder Weg nutzt einen anderen Orb oder ein anderes Ziel, dieselbe Idee mit anderer Stärke zählt nicht als eigener Weg.
+        Geh vom ganzen Item aus: wofür taugt es, welche Mods passen zusammen, was fehlt dafür. Sterne sind nur ein Hinweis,
+        such dir auch eigene goals. Freie Plätze zuerst. Kostet ein Weg einen vorhandenen Mod, nenn ihn im detail
+        und nimm nur einen, der zum Rest wirklich nicht passt.
+        text: wofür das Item taugt und was am meisten bringt. total null. note: wann man besser aufhört. idea null.
+        """;
+
     private const string Rules = """
-        Hol dir zuerst das Item mit current_item und lies crafting_rules.
-        Chancen nur aus orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
+        Hol dir zuerst das Item mit current_item, den Vergleich mit compare_orbs und lies crafting_rules.
+        Bei mehreren Schritten rechne den nächsten mit removed und added.
+        Chancen nur aus compare_orbs und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
         Was dort fehlt oder unbekannt ist, als unbekannt nennen.
         """;
 
@@ -28,14 +53,24 @@ internal sealed class CraftingPrompts
         Am Ende die ungefähren Gesamtkosten und das größte Risiko in einem Satz.
         """;
 
-    public const string ItemChanged = "Das Item hat sich seit der letzten Frage geändert, hol es neu.";
+    public const string ItemChanged = "Das Item oder die Wünsche des Spielers haben sich seit der letzten Frage geändert, hol beides neu.";
 
     // Für das Fenster in der App, gilt bei jeder Frage im Gespräch
     public const string ChatInstructions = $"""
         Du hilfst beim Craften in Path of Exile 2 mit den Werkzeugen von PoE2 Helper.
+        Die Crafting-Regeln stehen unten, crafting_rules brauchst du nicht.
+        Hol zuerst in einem Zug current_item und compare_orbs. compare_orbs rechnet schon alle Orbs durch,
+        nimm orb_outcomes nur für Einzelheiten, die dort fehlen.
+        Wäge exaltedPerHit gegen topTierChance und keepLoss ab, der billigste Orb bringt oft schlechte Tiers.
+        Bei mehreren Schritten oder "was, wenn" rechne den nächsten Schritt mit removed und added.
         Hol das Item bei einer Rückfrage nur neu, wenn die App schreibt, dass es sich geändert hat.
-        {Rules}
+        Chancen und Preise nur aus den Werkzeugen, nichts schätzen. Was fehlt, als unbekannt nennen.
+        Fehlen Ziele, frag kurz danach.
+        Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben. Sterne sagen nur, was dazukommen soll.
+        Ein fehlender Stern heißt nie, dass ein vorhandener Mod schlecht ist oder weg kann.
+        Orbs, die Mods wegnehmen, kommen vor den Exalts.
         Antworte auf Deutsch im vorgegebenen Format, ohne Markdown.
+        Der Spieler kennt die Feldnamen der Werkzeuge nicht, schreib nie z. B. essenceGoals, goalMods oder isUnwanted.
         text: so kurz wie möglich, das liest jemand nebenbei im Spiel.
         Mit Schritten: genau ein Satz, höchstens 15 Wörter. Vergleiche, Tiers und Begründungen gehören nicht hinein.
         Ohne Schritte: zuerst die Antwort in einem kurzen Satz, z. B. "Lohnt sich nicht.".
@@ -44,13 +79,15 @@ internal sealed class CraftingPrompts
         steps: bei einem Weg oder Plan höchstens fünf echte Schritte, Vergleiche gehören in text oder detail. Sonst leer.
         title: Orb mit Stärke und Omen, kurz, z. B. "Greater Exalted + Dextral Exaltation".
         detail: was der Schritt bringt, höchstens acht Wörter.
-        chance: Prozent aus orb_outcomes, null wenn unbekannt.
-        cost: Kosten pro Versuch aus orb_outcomes, z. B. "2,26 Chaos Orb".
+        chance: goalChance in Prozent, null wenn unbekannt. Kommt derselbe Orb direkt nochmal, dafür chanceAfterHit.
+        risk: keepLoss des Schritts in Prozent, null wenn es keins gibt.
+        cost: Kosten pro Versuch, z. B. "2,26 Chaos Orb".
         items: die genauen Namen aus costItems.
         orb, strength, omen, lord, essence, markedMod: genau wie in current_item, damit die App den Schritt auswählen kann.
         null, wenn der Schritt keinen Orb aus current_item nutzt.
         total: ungefähre Gesamtkosten der Pflichtschritte in einer Einheit, gerechnet mit costExalted, nur Zahl und Einheit, z. B. "rund 54 Exalted Orb". Ohne Plan null.
         note: größtes Risiko oder wann man aufhört, ein Satz mit höchstens 15 Wörtern. Ohne Plan null.
+        idea: höchstens 15 Wörter, nur wenn danach gefragt ist, sonst null.
         """;
 
     [McpServerPrompt(Name = "ziel")]

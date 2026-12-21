@@ -1,0 +1,93 @@
+using Poe2Helper.Affixes;
+
+namespace Poe2Helper.Assistant;
+
+internal sealed record OrbChoice(
+    CraftingOrb Orb, OrbStrength? Strength, OrbOmen? Omen, OrbOmen? Lord, SpecialMod? Essence, ItemAffix? Marked)
+{
+    public string[] Items { get; } = [.. new[] { Strength?.Item ?? Essence?.Source, Omen?.Item, Lord?.Item }.OfType<string>()];
+}
+
+internal static class OrbComparison
+{
+    // Alles, was auf dem Item geht, mit dem Ergebnis
+    public static IEnumerable<(OrbChoice Choice, Outcome Outcome)> All(AffixItem item)
+    {
+        foreach (var orb in CraftingOrbs.For(item))
+        foreach (var strength in orb.Strengths.Cast<OrbStrength?>().DefaultIfEmpty())
+        foreach (var omen in orb.Omens.Cast<OrbOmen?>().Prepend(null))
+        foreach (var lord in (orb.Lords ?? []).Cast<OrbOmen?>().Prepend(null))
+        foreach (var essence in orb.Effect == OrbEffect.Essence ? CraftingOrbs.EssencesFor(item) : [null!])
+        foreach (var marked in orb.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark
+            ? item.Affixes.Where(affix => CraftingOrbs.CanMark(orb, affix)) : [null!])
+        {
+            var outcome = AffixOdds.Calculate(item, orb, strength?.MinLevel ?? 0, omen, essence, lord?.Label, marked);
+            if (outcome.Problem is null)
+                yield return (new OrbChoice(orb, strength, omen, lord, essence, marked), outcome);
+        }
+    }
+
+    // Chance auf ein weiteres Ziel mit demselben Orb, gemittelt über die Ziele, die zuerst gekommen sein können
+    public static double? ChanceAfterHit(AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlySet<string> goals)
+    {
+        if (choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
+            return null;
+        double sum = 0;
+        foreach (var hit in hits)
+        {
+            var (next, problem) = Change(item, null, [hit.Key]);
+            if (problem is not null)
+                return null;
+            var outcome = AffixOdds.Calculate(next, choice.Orb, choice.Strength?.MinLevel ?? 0, choice.Omen, null);
+            if (outcome.Problem is not null)
+                continue;
+            var again = outcome.Mods.Where(mod => mod.Key != hit.Key && goals.Contains(mod.Key)).ToList();
+            if (again.Any(mod => mod.Chance is null))
+                return null;
+            sum += hit.Chance!.Value * again.Sum(mod => mod.Chance!.Value);
+        }
+        return sum > 0 ? sum / hits.Sum(hit => hit.Chance!.Value) : null;
+    }
+
+    // Das Item, wie es nach gedachten Schritten aussähe
+    public static (AffixItem Item, string? Problem) Change(AffixItem item, string[]? removed, string[]? added)
+    {
+        var affixes = item.Affixes.ToList();
+        foreach (var name in removed ?? [])
+        {
+            if (affixes.FirstOrDefault(affix => Matches(affix.Kind, affix.Name, name)) is not { } gone)
+                return (item, $"{name} ist nicht auf dem Item.");
+            if (gone.IsFractured)
+                return (item, $"{name} ist fractured und kann nicht weg.");
+            affixes.Remove(gone);
+        }
+
+        foreach (var name in added ?? [])
+        {
+            if (Find(item, name) is not { } affix)
+                return (item, $"{name} gibt es auf dieser Basis mit diesem Item Level nicht. Namen aus mod_pool nehmen.");
+            if (affixes.Any(other => other.Groups.Intersect(affix.Groups).Any()))
+                return (item, $"{name} geht nicht zusammen mit einem vorhandenen Mod.");
+            affixes.Add(affix);
+        }
+
+        bool Fits(bool isMagic) => AffixKind.All.All(kind => affixes.Count(affix => affix.Kind == kind) <= item.SlotsFor(kind, isMagic));
+        var isMagic = item.IsMagic && Fits(true);
+        return Fits(isMagic) ? (item with { Affixes = affixes, IsMagic = isMagic }, null) : (item, "So viele Mods passen nicht auf das Item.");
+    }
+
+    public static bool Matches(string kind, string name, string wanted) =>
+        name.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase) || $"{kind} {name}".Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static ItemAffix? Find(AffixItem item, string name)
+    {
+        foreach (var mod in item.Pool.Mods.Where(mod => Matches(mod.Kind, mod.Name, name)))
+        {
+            if (mod.Tiers.Where(tier => tier.Level <= item.Level).MinBy(tier => tier.Tier) is { } tier)
+                return new ItemAffix(mod.Kind, mod.Name, tier.Text, tier.Tier, tier.Level, mod.Groups, false);
+        }
+        return item.Pool.Specials.FirstOrDefault(mod => mod.Level <= item.Level && Matches(mod.Kind, mod.Name, name)) is { } special
+            ? new ItemAffix(special.Kind, special.Name, special.Text, special.Tier, special.Level, special.Groups, false, special.Source)
+            : null;
+    }
+}

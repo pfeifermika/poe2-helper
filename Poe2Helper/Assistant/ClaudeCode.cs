@@ -65,6 +65,8 @@ internal static class ClaudeCode
         };
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
+        // Die CLAUDE.md des Nutzers hat mit dem Crafting nichts zu tun
+        start.Environment["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1";
         return Process.Start(start)!;
     }
 

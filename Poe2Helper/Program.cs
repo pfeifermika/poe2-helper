@@ -11,9 +11,9 @@ internal static class Program
         // Muss zuerst laufen, bei Installation und Update endet die App hier
         VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
 
-        if (args is [Assistant.AssistantServer.Argument])
+        if (args is [Assistant.AssistantServer.Argument, .. var files])
         {
-            Assistant.AssistantServer.Run();
+            Assistant.AssistantServer.Run(files.FirstOrDefault());
             return;
         }
 

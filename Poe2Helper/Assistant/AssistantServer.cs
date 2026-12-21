@@ -5,7 +5,8 @@ using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Assistant;
 
-// MCP-Server für Claude Code, gestartet als "Poe2Helper.exe --mcp".
+// MCP-Server für Claude Code, gestartet als "Poe2Helper.exe --mcp". Das Fenster in der App gibt dazu die Datei
+// mit dem Item seines Gesprächs an, ohne sie gilt das zuletzt geprüfte.
 // Er liest nur, was die App schon gespeichert hat, und fasst weder Spiel noch Zwischenablage an.
 internal static class AssistantServer
 {
@@ -17,10 +18,10 @@ internal static class AssistantServer
         Preise aus dem Currency Exchange und Crafting-Regeln. Alles nur lesend.
         """;
 
-    public static void Run()
+    public static void Run(string? itemFile)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Services.AddSingleton(new CraftingData());
+        builder.Services.AddSingleton(new CraftingData(itemFile));
         builder.Services
             .AddMcpServer(options => options.ServerInstructions = Instructions)
             .WithStdioServerTransport()
@@ -31,7 +32,7 @@ internal static class AssistantServer
 }
 
 // Mod-Daten und Kurse aus dem Speicher der App, Item und Sterne bei jedem Aufruf neu
-internal sealed class CraftingData
+internal sealed class CraftingData(string? itemFile)
 {
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
 
@@ -39,8 +40,11 @@ internal sealed class CraftingData
 
     public AffixCatalog Catalog => _pools.Catalog;
 
-    public static IReadOnlySet<string> Goal => AppSettings.Load().MarkedMods;
+    public IReadOnlySet<string> Goal => ReadItem()?.Goals?.ToHashSet() ?? AppSettings.Load().MarkedMods;
 
-    public (AffixItem? Item, DateTimeOffset? CopiedAt) LoadItem() =>
-        LastItem.Load() is { } last ? (AffixItem.Parse(last.Text, Catalog), last.CopiedAt) : (null, null);
+    // Unwanted: Mods, die der Spieler angekreuzt hat, sie dürfen weg
+    public (AffixItem? Item, DateTimeOffset? CopiedAt, IReadOnlyList<string> Unwanted) LoadItem() =>
+        ReadItem() is { } last ? (AffixItem.Parse(last.Text, Catalog), last.CopiedAt, last.Unwanted ?? []) : (null, null, []);
+
+    private LastItem? ReadItem() => itemFile is null ? LastItem.Load() : LastItem.LoadFrom(itemFile);
 }

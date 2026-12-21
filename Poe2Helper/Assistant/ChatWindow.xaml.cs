@@ -8,32 +8,65 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Poe2Helper.Affixes;
 using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Assistant;
 
-// Gespräch mit Claude Code über das Item im Affix-Fenster.
+internal enum TalkState
+{
+    None,
+    Open,
+    Working,
+    Answered,
+}
+
+// Gespräch mit Claude Code über das Item im Affix-Fenster. Andere Items arbeiten im Hintergrund weiter.
 internal sealed partial class ChatWindow : SideWindow
 {
-    private const string GoalLabel = "Weg zum Ziel";
-    private const string ImproveLabel = "Verbessern";
     private const double FullWidth = 460;
     private const double FullHeight = 820;
     private const double SmallestWidth = 360;
     private const double SmallestHeight = 400;
     private const double ScreenMargin = 48;
     private const double IconColumn = 58;
+    private const int MostRunning = 2;
 
     private readonly AppSettings _settings;
     private readonly PriceCheck _prices;
     private readonly IconStore _icons = new();
-    private ClaudeSession? _session;
-    private CancellationTokenSource? _running;
-    private bool _itemChanged;
+    private readonly Action _saveTalks;
+    private readonly SemaphoreSlim _slots = new(MostRunning);
+    private readonly Dictionary<ItemNotes, Talk> _talks = [];
+    private Talk _talk = new(new ItemNotes());
+    private bool _isOpen;
     private double _maxWidth = FullWidth;
     private double _maxHeight = FullHeight;
 
     public event Action<CraftStep>? StepChosen;
+
+    // Der Stand eines Gesprächs hat sich geändert oder ein anderes ist vorne
+    public event Action? TalkChanged;
+
+    public TalkState State =>
+        _talk.Running is not null ? TalkState.Working
+        : _talk.IsUnread ? TalkState.Answered
+        : _talk.Panel.Children.Count > 0 ? TalkState.Open
+        : TalkState.None;
+
+    // Ein anderes Item, zu dem eine neue Antwort da ist
+    public ItemNotes? AnsweredItem => _talks.Values.FirstOrDefault(talk => talk != _talk && talk.IsUnread)?.Notes;
+
+    // Das Gespräch zu einem Item mit eigener Sitzung, eigenem Verlauf und eigener Eingabe
+    private sealed class Talk(ItemNotes notes)
+    {
+        public ItemNotes Notes { get; } = notes;
+        public StackPanel Panel { get; } = new() { Margin = new Thickness(16, 8, 12, 16) };
+        public ClaudeSession? Session { get; set; }
+        public CancellationTokenSource? Running { get; set; }
+        public bool IsUnread { get; set; }
+        public string Draft { get; set; } = "";
+    }
 
     protected override WindowOffset? SavedPosition
     {
@@ -43,12 +76,13 @@ internal sealed partial class ChatWindow : SideWindow
 
     protected override bool TakesFocus => true;
 
-    public ChatWindow(PriceCheck prices, AppSettings settings)
+    public ChatWindow(PriceCheck prices, AppSettings settings, Action saveTalks)
     {
         InitializeComponent();
         _prices = prices;
         _settings = settings;
-        ShowStart();
+        _saveTalks = saveTalks;
+        Show(_talk);
     }
 
     protected override WindowOffset GetDefaultPosition(System.Drawing.Rectangle game, double scale) => new(game.Width, game.Height / 10);
@@ -72,43 +106,104 @@ internal sealed partial class ChatWindow : SideWindow
 
     protected override void SaveSize() => _settings.Change(() => _settings.ClaudeSize = new WindowSize(Width, Height));
 
-    // Nach einem Orb auf demselben Item geht das Gespräch weiter
-    public void ItemUpdated() => _itemChanged = true;
-
-    // Ein anderes Item beginnt ein neues Gespräch
-    public void Reset()
+    // Ein anderes Item hat sein eigenes Gespräch, das bisherige arbeitet weiter
+    public void SwitchItem(ItemNotes notes)
     {
-        _itemChanged = false;
-        _running?.Cancel();
-        _session?.Dispose();
-        _session = null;
-        ShowStart();
+        if (notes == _talk.Notes)
+            return;
+        Rest(_talk);
+        Show(_talks.TryGetValue(notes, out var known) ? known : Restore(notes));
     }
 
-    // Beim Schließen läuft Claude Code nicht weiter
-    public void StopClaude()
+    private Talk Restore(ItemNotes notes)
     {
-        _running?.Cancel();
-        _session?.Stop();
+        var talk = _talks[notes] = new Talk(notes);
+        if (notes.SessionId is { } session)
+            talk.Session = CreateSession(session);
+        foreach (var entry in notes.Talk)
+        {
+            talk.Panel.Children.Add(CreateQuestion(entry.Question));
+            if (entry.Answer is { } answer)
+                ShowAnswer(talk.Panel, answer);
+            else
+                talk.Panel.Children.Add(CreateText("Abgebrochen.", "MutedBrush"));
+        }
+        return talk;
+    }
+
+    // Ohne laufende Frage muss Claude Code nicht offen bleiben
+    private static void Rest(Talk talk)
+    {
+        if (talk.Running is null)
+            talk.Session?.Stop();
+    }
+
+    private static ClaudeSession CreateSession(string? sessionId) =>
+        new($"{CraftingPrompts.ChatInstructions}\n\n{CraftingTools.ReadRules()}", ClaudeAnswer.Schema, sessionId);
+
+    private void Show(Talk talk)
+    {
+        _talk.Draft = Input.Text;
+        _talk = talk;
+        Input.Text = talk.Draft;
+        Scroller.Content = talk.Panel;
+        Scroller.ScrollToBottom();
+        UpdateTalk();
+    }
+
+    private void UpdateTalk()
+    {
+        if (_isOpen)
+            _talk.IsUnread = false;
+        NewButton.Visibility = _talk.Panel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlanButton.IsEnabled = IdeasButton.IsEnabled = _talk.Running is null;
+        TalkChanged?.Invoke();
+    }
+
+    private void OnNewClick(object sender, RoutedEventArgs e)
+    {
+        var notes = _talk.Notes;
+        Stop(_talk);
+        notes.Talk.Clear();
+        notes.SessionId = null;
+        notes.Asked = null;
+        _saveTalks();
+        Show(_talks[notes] = new Talk(notes));
+        Input.Focus();
+    }
+
+    private static void Stop(Talk talk)
+    {
+        talk.Running?.Cancel();
+        talk.Session?.Stop();
+    }
+
+    public void StopAll()
+    {
+        foreach (var talk in _talks.Values)
+            Stop(talk);
     }
 
     public void Open(System.Drawing.Rectangle game)
     {
+        _isOpen = true;
+        UpdateTalk();
         ShowOver(game);
         Activate();
         Input.Focus();
     }
 
-    private void ShowStart()
+    // Eine laufende Frage arbeitet weiter
+    public void CloseTalk()
     {
-        Messages.Children.Clear();
-        var start = new StackPanel { Margin = new Thickness(0, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        start.Children.Add(CreateButton(GoalLabel, () => Ask(GoalLabel, CraftingPrompts.GoalAsk), 220));
-        var improve = CreateButton(ImproveLabel, () => Ask(ImproveLabel, CraftingPrompts.ImproveAsk), 220);
-        improve.Margin = new Thickness(0, 10, 0, 0);
-        start.Children.Add(improve);
-        Messages.Children.Add(start);
+        _isOpen = false;
+        Hide();
+        Rest(_talk);
     }
+
+    private void OnPlanClick(object sender, RoutedEventArgs e) => Ask("Markiertes umsetzen", CraftingPrompts.PlanAsk);
+
+    private void OnIdeasClick(object sender, RoutedEventArgs e) => Ask("Verbessern", CraftingPrompts.IdeasAsk);
 
     private void OnInputChanged(object sender, TextChangedEventArgs e) =>
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -126,7 +221,7 @@ internal sealed partial class ChatWindow : SideWindow
     private void Send()
     {
         var question = Input.Text.Trim();
-        if (question.Length == 0 || _running is not null)
+        if (question.Length == 0 || _talk.Running is not null)
             return;
         Input.Clear();
         Ask(question, question);
@@ -134,59 +229,98 @@ internal sealed partial class ChatWindow : SideWindow
 
     private async void Ask(string label, string question)
     {
-        if (_running is not null)
+        var talk = _talk;
+        var notes = talk.Notes;
+        if (talk.Running is not null || notes.Item is not { } current)
             return;
-        if (_session is null)
-            Messages.Children.Clear();
-        Messages.Children.Add(CreateQuestion(label));
+        // Fester Stand für diese Frage, auch wenn sich Item, Kreuze oder Sterne währenddessen ändern
+        var item = current with { Goals = [.. _settings.MarkedMods] };
+        var entry = new TalkEntry { Question = label };
+        notes.Talk.Add(entry);
+        var asked = CreateQuestion(label);
+        talk.Panel.Children.Add(asked);
 
-        var work = new Work(this);
-        Messages.Children.Add(work.Panel);
+        using var running = talk.Running = new CancellationTokenSource();
+        var work = new Work(this, talk);
+        UpdateTalk();
         Scroller.ScrollToBottom();
-        using var running = _running = new CancellationTokenSource();
+        var hasSlot = false;
+        var isStopped = false;
         try
         {
+            if (_slots.CurrentCount == 0)
+                work.Wait();
+            await _slots.WaitAsync(running.Token);
+            hasSlot = true;
+            work.Start();
             var state = await ClaudeCode.GetStateAsync(running.Token);
             if (state != ClaudeState.Ready)
             {
+                notes.Talk.Remove(entry);
                 work.Remove();
-                ShowProblem(label, question, state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.",
+                ShowProblem(talk.Panel, asked, label, question, state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.",
                     state == ClaudeState.LoggedOut);
                 return;
             }
-            var asked = _session is not null && _itemChanged ? $"{CraftingPrompts.ItemChanged}\n{question}" : question;
-            _session ??= new ClaudeSession(CraftingPrompts.ChatInstructions, ClaudeAnswer.Schema);
-            var answer = await _session.AskAsync<ClaudeAnswer>(
-                asked, _settings.ClaudeModel, (tool, input) => Dispatcher.Invoke(() => work.Step(tool, input)), running.Token);
-            _itemChanged = false;
+            var isChanged = talk.Session is not null && notes.Asked?.IsSameAs(item) != true;
+            talk.Session ??= CreateSession(null);
+            var answer = await talk.Session.AskAsync<ClaudeAnswer>(
+                isChanged ? $"{CraftingPrompts.ItemChanged}\n{question}" : question, item, _settings.ClaudeModel,
+                (tool, input) => Dispatcher.Invoke(() => work.Step(tool, input)), running.Token);
+            entry.Answer = answer;
             work.Remove();
-            ShowAnswer(answer);
+            ShowAnswer(talk.Panel, answer);
+            if (notes.Item is { } now && !now.IsSameItem(item))
+                talk.Panel.Children.Add(CreateText("Das Item hat sich inzwischen geändert.", "MutedBrush"));
         }
         catch (OperationCanceledException)
         {
+            isStopped = true;
             work.Remove();
-            Messages.Children.Add(CreateText("Abgebrochen.", "MutedBrush"));
+            talk.Panel.Children.Add(CreateText("Abgebrochen.", "MutedBrush"));
         }
         catch (Exception exception) when (exception is ClaudeException or IOException or Win32Exception or JsonException or InvalidOperationException)
         {
+            notes.Talk.Remove(entry);
             work.Remove();
-            ShowProblem(label, question, exception.Message, false);
+            ShowProblem(talk.Panel, asked, label, question, exception.Message, false);
         }
         finally
         {
-            _running = null;
-            Scroller.ScrollToBottom();
+            if (hasSlot)
+                _slots.Release();
+            talk.Running = null;
+            // Nach "Neu anfangen" gehört die Antwort nicht mehr dazu
+            if (notes.Talk.Contains(entry))
+            {
+                notes.SessionId = talk.Session?.SessionId;
+                if (entry.Answer is not null)
+                    notes.Asked = item;
+            }
+            _saveTalks();
+            if (talk != _talk || !_isOpen)
+            {
+                talk.IsUnread = !isStopped;
+                Rest(talk);
+            }
+            UpdateTalk();
+            if (talk == _talk)
+                Scroller.ScrollToBottom();
         }
     }
 
-    private void ShowAnswer(ClaudeAnswer answer)
+    private void ShowAnswer(StackPanel messages, ClaudeAnswer answer)
     {
         if (!string.IsNullOrWhiteSpace(answer.Text))
-            Messages.Children.Add(CreateText(answer.Text.Trim(), "TextBrush"));
-        var steps = answer.Steps ?? [];
-        if (steps.Count == 0)
-            return;
+            messages.Children.Add(CreateText(answer.Text.Trim(), "TextBrush"));
+        if (answer.Steps is { Count: > 0 } steps)
+            ShowSteps(messages, steps, answer);
+        if (!string.IsNullOrWhiteSpace(answer.Idea))
+            messages.Children.Add(CreateText($"Auch interessant: {answer.Idea.Trim()}", "TextBrush"));
+    }
 
+    private void ShowSteps(StackPanel messages, IReadOnlyList<CraftStep> steps, ClaudeAnswer answer)
+    {
         var plan = new StackPanel { Margin = new Thickness(-10, 10, -10, 0) };
         var group = Guid.NewGuid().ToString();
         foreach (var step in steps)
@@ -197,10 +331,10 @@ internal sealed partial class ChatWindow : SideWindow
             total.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             total.ColumnDefinitions.Add(new ColumnDefinition());
             total.Children.Add(new TextBlock { Text = "Zusammen etwa", Foreground = (Brush)FindResource("MutedBrush") });
-            var value = new TextBlock
+            var value = new InlineNumber(answer.Total, 16, 16)
             {
-                Text = answer.Total, FontFamily = (FontFamily)FindResource("NumberFont"), TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Right, Margin = new Thickness(12, 0, 0, 0),
+                TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(12, 0, 0, 0),
             };
             Grid.SetColumn(value, 1);
             total.Children.Add(value);
@@ -217,7 +351,7 @@ internal sealed partial class ChatWindow : SideWindow
             note.Margin = new Thickness(10, 8, 10, 0);
             plan.Children.Add(note);
         }
-        Messages.Children.Add(plan);
+        messages.Children.Add(plan);
     }
 
     private RadioButton CreateStep(CraftStep step, string group)
@@ -240,6 +374,8 @@ internal sealed partial class ChatWindow : SideWindow
         text.Children.Add(new TextBlock { Text = step.Title, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrWhiteSpace(step.Detail))
             text.Children.Add(new TextBlock { Text = step.Detail, FontSize = 14, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
+        if (step.MarkedMod is null && step.Risk is > 0 and var risk)
+            text.Children.Add(new TextBlock { Text = $"{Math.Round(risk)} % trifft einen guten Mod", FontSize = 14, Foreground = (Brush)FindResource("RiskBrush"), TextWrapping = TextWrapping.Wrap });
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
@@ -268,7 +404,7 @@ internal sealed partial class ChatWindow : SideWindow
         return button;
     }
 
-    private void ShowProblem(string label, string question, string message, bool needsLogin)
+    private void ShowProblem(StackPanel messages, UIElement asked, string label, string question, string message, bool needsLogin)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         panel.Children.Add(CreateText(message, "ErrorBrush"));
@@ -281,13 +417,12 @@ internal sealed partial class ChatWindow : SideWindow
         }
         buttons.Children.Add(CreateButton("Erneut versuchen", () =>
         {
-            Messages.Children.Remove(panel);
-            if (Messages.Children.Count > 0)
-                Messages.Children.RemoveAt(Messages.Children.Count - 1);
+            messages.Children.Remove(panel);
+            messages.Children.Remove(asked);
             Ask(label, question);
         }));
         panel.Children.Add(buttons);
-        Messages.Children.Add(panel);
+        messages.Children.Add(panel);
     }
 
     private Border CreateQuestion(string text) => new()
@@ -311,33 +446,34 @@ internal sealed partial class ChatWindow : SideWindow
         return button;
     }
 
-    private void OnStopClick() => _running?.Cancel();
-
     // Zeigt, was Claude gerade tut: erledigte Schritte, den laufenden mit Kreisel und Zeit
     private sealed class Work
     {
         private readonly ChatWindow _window;
+        private readonly Talk _talk;
         private readonly StackPanel _done = new();
         private readonly TextBlock _current;
-        private readonly TextBlock _time;
+        private readonly InlineNumber _time;
         private readonly DispatcherTimer _timer;
         private readonly DateTime _start = DateTime.Now;
         private string? _doneText;
 
         public StackPanel Panel { get; } = new() { Margin = new Thickness(0, 12, 0, 0) };
 
-        public Work(ChatWindow window)
+        public Work(ChatWindow window, Talk talk)
         {
             _window = window;
+            _talk = talk;
+            talk.Panel.Children.Add(Panel);
             var muted = (Brush)window.FindResource("MutedBrush");
             Panel.Children.Add(_done);
 
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-            var stop = new TextBlock { Text = "Abbrechen", Foreground = muted, FontSize = 15, Cursor = Cursors.Hand, TextDecorations = TextDecorations.Underline, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
-            stop.MouseLeftButtonUp += (_, _) => window.OnStopClick();
+            var stop = new Button { Content = "Abbrechen", Style = (Style)window.FindResource("LinkButton"), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            stop.Click += (_, _) => talk.Running?.Cancel();
             DockPanel.SetDock(stop, Dock.Right);
             row.Children.Add(stop);
-            _time = new TextBlock { Text = "0:00", Foreground = muted, FontSize = 15, FontFamily = (FontFamily)window.FindResource("NumberFont"), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            _time = new InlineNumber("0:00", 15, 15) { Foreground = muted, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(_time, Dock.Right);
             row.Children.Add(_time);
             var spinner = CreateSpinner(window);
@@ -351,10 +487,14 @@ internal sealed partial class ChatWindow : SideWindow
             _timer.Tick += (_, _) =>
             {
                 var elapsed = DateTime.Now - _start;
-                _time.Text = $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
+                _time.Number = $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}";
             };
             _timer.Start();
         }
+
+        public void Wait() => _current.Text = "Wartet, bis ein anderes Item fertig ist";
+
+        public void Start() => _current.Text = "Startet Claude Code";
 
         public void Step(string tool, JsonElement input)
         {
@@ -369,13 +509,14 @@ internal sealed partial class ChatWindow : SideWindow
             line.Children.Add(new TextBlock { Text = "✓", Width = 16, TextAlignment = TextAlignment.Center, FontSize = 15, Foreground = (Brush)_window.FindResource("AccentBrush") });
             line.Children.Add(new TextBlock { Text = text, FontSize = 15, Margin = new Thickness(10, 0, 0, 0), Foreground = (Brush)_window.FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
             _done.Children.Add(line);
-            _window.Scroller.ScrollToBottom();
+            if (_window._talk == _talk)
+                _window.Scroller.ScrollToBottom();
         }
 
         public void Remove()
         {
             _timer.Stop();
-            _window.Messages.Children.Remove(Panel);
+            _talk.Panel.Children.Remove(Panel);
         }
 
         private static FrameworkElement CreateSpinner(ChatWindow window)

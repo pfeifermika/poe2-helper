@@ -4,18 +4,23 @@ using System.Text.Json;
 
 namespace Poe2Helper.Assistant;
 
+// Jede Sitzung hat ihr eigenes Claude Code, ihren eigenen Server und ihre eigenen Dateien.
 // Ein Claude Code, das zwischen den Fragen weiterläuft. Nach Abbruch oder Absturz startet es neu und nimmt das Gespräch mit.
-internal sealed class ClaudeSession(string instructions, string schema) : IDisposable
+internal sealed class ClaudeSession(string instructions, string schema, string? sessionId = null) : IDisposable
 {
     private static readonly TimeSpan AskTimeout = TimeSpan.FromMinutes(4);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "poe2helper-" + Guid.NewGuid().ToString("N"));
     private Process? _process;
     private string? _model;
-    private string? _sessionId;
+    private string? _sessionId = sessionId;
     private string _errors = "";
 
-    public async Task<T> AskAsync<T>(string question, string? model, Action<string, JsonElement> onTool, CancellationToken token)
+    public string? SessionId => _sessionId;
+
+    // item: der Stand des Items, mit dem Claude diese Frage beantwortet
+    public async Task<T> AskAsync<T>(string question, LastItem item, string? model, Action<string, JsonElement> onTool, CancellationToken token)
     {
         if (_process is { HasExited: false } && _model != model)
             Stop();
@@ -25,6 +30,7 @@ internal sealed class ClaudeSession(string instructions, string schema) : IDispo
         limit.CancelAfter(AskTimeout);
         try
         {
+            item.SaveTo(ItemFile);
             var message = new { type = "user", message = new { role = "user", content = question } };
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message).AsMemory(), limit.Token);
             await process.StandardInput.FlushAsync(limit.Token);
@@ -42,6 +48,13 @@ internal sealed class ClaudeSession(string instructions, string schema) : IDispo
                 }
                 else if (type == "result")
                 {
+                    // Claude Code löscht alte Gespräche nach einiger Zeit
+                    if (_sessionId is not null && line.Contains("No conversation found"))
+                    {
+                        Stop();
+                        _sessionId = null;
+                        return await AskAsync<T>(question, item, model, onTool, token);
+                    }
                     _sessionId = Text(root, "session_id") ?? _sessionId;
                     var isError = root.TryGetProperty("is_error", out var error) && error.ValueKind == JsonValueKind.True;
                     if (isError || !root.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object)
@@ -66,24 +79,31 @@ internal sealed class ClaudeSession(string instructions, string schema) : IDispo
         }
     }
 
+    private string ItemFile => Path.Combine(_folder, "item.json");
+
     private async Task<Process> StartAsync(string? model, CancellationToken token)
     {
         Stop();
-        var config = Path.Combine(Path.GetTempPath(), "poe2helper-mcp.json");
+        Directory.CreateDirectory(_folder);
+        var config = Path.Combine(_folder, "mcp.json");
         await File.WriteAllTextAsync(config, JsonSerializer.Serialize(new
         {
             mcpServers = new Dictionary<string, object>
             {
-                [ClaudeCode.ServerName] = new { command = Environment.ProcessPath, args = new[] { AssistantServer.Argument } },
+                [ClaudeCode.ServerName] = new { command = Environment.ProcessPath, args = new[] { AssistantServer.Argument, ItemFile } },
             },
         }), token);
+
+        // Eigener Prompt statt dem fürs Programmieren, als Datei, weil er für die Befehlszeile lang ist
+        var prompt = Path.Combine(_folder, "prompt.md");
+        await File.WriteAllTextAsync(prompt, instructions, token);
 
         List<string> arguments =
         [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--mcp-config", config, "--strict-mcp-config",
             "--tools", "", "--allowedTools", $"mcp__{ClaudeCode.ServerName}__*",
-            "--append-system-prompt", instructions, "--json-schema", schema,
+            "--system-prompt-file", prompt, "--json-schema", schema,
         ];
         if (_sessionId is not null)
             arguments.AddRange(["--resume", _sessionId]);
@@ -119,6 +139,13 @@ internal sealed class ClaudeSession(string instructions, string schema) : IDispo
         {
         }
         process.Dispose();
+        try
+        {
+            Directory.Delete(_folder, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static JsonDocument? Read(string line)

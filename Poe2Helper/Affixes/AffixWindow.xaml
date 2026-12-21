@@ -10,14 +10,12 @@
     <local:SideWindow.Resources>
         <SolidColorBrush x:Key="LossBrush" Color="#FF9E7D" />
         <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
+        <SolidColorBrush x:Key="FieldBrush" Color="#2D3236" />
+        <SolidColorBrush x:Key="UnwantedBrush" Color="#F07F73" />
+        <SolidColorBrush x:Key="UnwantedAreaBrush" Color="#4A2C2B" />
 
         <Style TargetType="ToolTip" BasedOn="{StaticResource DarkToolTip}" />
         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
-
-        <Style x:Key="Number" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource NumberFont}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
 
         <Style x:Key="OrbButton" TargetType="RadioButton">
             <Setter Property="Focusable" Value="False" />
@@ -116,6 +114,32 @@
             </Setter>
         </Style>
 
+        <Style x:Key="UnwantedButton" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Area" CornerRadius="4" Background="Transparent">
+                            <Path Width="9" Height="9" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" Data="M0,0 L9,9 M9,0 L0,9" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource UnwantedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="StarButton" TargetType="ToggleButton">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Width" Value="36" />
@@ -149,19 +173,33 @@
             <DockPanel DockPanel.Dock="Top" Margin="16,4,4,0">
                 <Button DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="Schließen"
                         AutomationProperties.Name="Schließen" Click="OnCloseClick" />
-                <Button x:Name="AskButton" DockPanel.Dock="Right" Margin="12,0,0,0" Style="{StaticResource RowButton}" Click="OnAskClick">
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Einstellungen"
+                        AutomationProperties.Name="Einstellungen" Click="OnSettingsClick">
+                    <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
+                               Foreground="{StaticResource TextBrush}" />
+                </Button>
+                <Button x:Name="AskButton" DockPanel.Dock="Right" Margin="12,0,4,0" Style="{StaticResource RowButton}" Click="OnAskClick">
                     <Border Height="32" Padding="12,0" CornerRadius="5" BorderThickness="1" BorderBrush="{StaticResource BorderLineBrush}"
                             Background="{StaticResource SurfaceBrush}">
-                        <TextBlock Text="Claude fragen" FontSize="16" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="TalkMark" Width="8" Height="8" Margin="0,2,8,0" VerticalAlignment="Center"
+                                     Fill="{StaticResource AccentBrush}" Visibility="Collapsed" />
+                            <TextBlock x:Name="AskLabel" Text="Claude fragen" FontSize="16" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Border>
                 </Button>
-                <TextBlock x:Name="ItemLevel" DockPanel.Dock="Right" Margin="6,0,8,0" Style="{StaticResource Number}"
-                           Foreground="{StaticResource MutedBrush}" />
-                <TextBlock DockPanel.Dock="Right" Text="Item Level" Margin="12,0,0,0" VerticalAlignment="Center"
-                           Foreground="{StaticResource MutedBrush}" />
+                <TextBlock DockPanel.Dock="Right" Margin="12,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+                    <Run Text="Item Level" /> <Run x:Name="ItemLevel" FontFamily="{StaticResource NumberFont}" />
+                </TextBlock>
                 <TextBlock x:Name="ItemName" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
             </DockPanel>
+            <Button x:Name="AnswerButton" DockPanel.Dock="Top" Margin="8,4,8,8" Style="{StaticResource RowButton}"
+                    Visibility="Collapsed" Click="OnAnswerClick">
+                <Border Padding="12,7" CornerRadius="5" Background="{StaticResource AccentBrush}">
+                    <TextBlock Text="Antwort zum anderen Item öffnen" FontSize="16" HorizontalAlignment="Center" Foreground="#23272A" />
+                </Border>
+            </Button>
             <Grid DockPanel.Dock="Top" Margin="16,0,16,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition />
@@ -174,7 +212,18 @@
             <Border x:Name="Choices" DockPanel.Dock="Top" Padding="16,12" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
                 <StackPanel>
                     <UniformGrid x:Name="OrbRow" Margin="-2,0" />
-                    <DockPanel Margin="0,10,0,0" MinHeight="38">
+                    <Border x:Name="SearchField" Margin="0,10,0,0" Height="38" CornerRadius="5" Background="{StaticResource FieldBrush}">
+                        <Grid>
+                            <TextBlock x:Name="SearchPlaceholder" Text="Mod suchen" Margin="12,0" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" />
+                            <TextBox x:Name="Search" Padding="9,0" VerticalContentAlignment="Center" BorderThickness="0"
+                                     Background="Transparent" Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}"
+                                     SelectionBrush="{StaticResource AccentBrush}" FocusVisualStyle="{x:Null}"
+                                     AutomationProperties.Name="Mod suchen" TextChanged="OnSearchChanged"
+                                     PreviewMouseLeftButtonDown="OnSearchClick" />
+                        </Grid>
+                    </Border>
+                    <DockPanel x:Name="OrbOptions" Margin="0,10,0,0" MinHeight="38">
                         <StackPanel x:Name="Cost" DockPanel.Dock="Right" Margin="14,0,0,0" Orientation="Horizontal" />
                         <StackPanel x:Name="Strengths" VerticalAlignment="Center" />
                     </DockPanel>

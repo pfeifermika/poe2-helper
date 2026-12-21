@@ -23,7 +23,7 @@ internal sealed partial class SettingsWindow : Window
     private sealed record ModelOption(string Name, string? Value);
 
     private static readonly ModelOption[] Models =
-        [new("Standard", null), new("Sonnet", "sonnet"), new("Opus", "opus"), new("Haiku", "haiku")];
+        [new("Standard", null), new("Sonnet", "sonnet"), new("Opus", "opus"), new("Opus 5.6", "claude-opus-5-6"), new("Haiku", "haiku")];
     private readonly AppSettings _settings;
     private readonly RateService _rates;
     private readonly BuffTimer _buffs;

@@ -11,6 +11,11 @@ namespace Poe2Helper.Assistant;
 [McpServerToolType]
 internal sealed class CraftingTools(CraftingData data)
 {
+    private const int MostOptions = 12;
+    private const int MostPerOrb = 4;
+    private const int TopTier = 3;
+    private const string RemovedHelp = "What-if: names of mods that are gone from the item, e.g. after an Annulment";
+    private const string AddedHelp = "What-if: names of mods that are now on the item, e.g. Suffix Cold Resistance";
     private const string NoItem = "Kein Item da. Im Spiel mit der Taste zum Prüfen ein Rare oder Magic kopieren.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -22,12 +27,12 @@ internal sealed class CraftingTools(CraftingData data)
     [McpServerTool(Name = "current_item", ReadOnly = true)]
     [Description("""
         The Rare or Magic item the player last checked in the game, with its mods and tiers, free slots,
-        the player's goal mods (starred in the app) and every orb, omen and essence that works on it.
+        the player's goal mods (starred in the app), mods the player gives up (isUnwanted) and every orb, omen and essence that works on it.
         Call this first.
         """)]
     public string CurrentItem()
     {
-        var (item, copiedAt) = data.LoadItem();
+        var (item, copiedAt, unwanted) = data.LoadItem();
         if (item is null)
             return NoItem;
 
@@ -41,8 +46,8 @@ internal sealed class CraftingTools(CraftingData data)
             rarity = item.IsMagic ? "Magic" : "Rare",
             itemLevel = item.Level,
             locked = item.Lock,
-            prefixes = AffixesOf(item, AffixKind.Prefix, goal),
-            suffixes = AffixesOf(item, AffixKind.Suffix, goal),
+            prefixes = AffixesOf(item, AffixKind.Prefix, goal, unwanted),
+            suffixes = AffixesOf(item, AffixKind.Suffix, goal, unwanted),
             freeSlots = AffixKind.All.ToDictionary(kind => kind, kind => FreeSlots(item, kind)),
             goalMods = goal,
             orbs = CraftingOrbs.For(item).Select(orb => new
@@ -60,11 +65,104 @@ internal sealed class CraftingTools(CraftingData data)
         });
     }
 
+    [McpServerTool(Name = "compare_orbs", ReadOnly = true)]
+    [Description("""
+        Calculates every orb, strength, omen, essence and markable mod on the item at once and returns the best for the goal mods.
+        Use this first instead of many orb_outcomes calls. Use removed and added to look at the item after earlier steps.
+        options: sorted by exaltedPerHit, the average cost per hit if it could be repeated. An Exalted fills a slot even on a miss.
+        goalChance: chance in percent for any goal mod that is missing. topTierChance: the part of goalChance with tier 1 to 3.
+        chanceAfterHit: goalChance of the same orb used once more, after the first one brought a goal mod.
+        keepLoss: chance to lose a mod that should stay, these are all that are not isUnwanted.
+        With unwanted mods only those are marked for Forgemark and Bloodvial. Omens that change nothing here are left out.
+        essenceGoals: essences for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known. removals: orbs that only remove, keepLoss as above.
+        """)]
+    public string CompareOrbs(
+        [Description("Wanted mods, names as in mod_pool. Default: the player's goal mods")] string[]? goals = null,
+        [Description(RemovedHelp)] string[]? removed = null,
+        [Description(AddedHelp)] string[]? added = null)
+    {
+        var (current, _, unwanted) = data.LoadItem();
+        if (current is null)
+            return NoItem;
+        var (item, problem) = OrbComparison.Change(current, removed, added);
+        if (problem is not null)
+            return problem;
+        if (item.Lock is { } reason)
+            return reason;
+
+        var goal = goals is { Length: > 0 } ? KeysOf(item).Where(key => goals.Any(name => OrbComparison.Matches(key.Kind, key.Name, name)))
+            .Select(key => $"{key.Kind} {key.Name}").ToList() : GoalOf(item);
+        if (goal.Count == 0)
+            return "Keine Ziel-Mods. Frag nach den Zielen oder übergib goals.";
+        var present = item.Affixes.Select(affix => affix.Key).ToHashSet();
+        var missing = goal.Where(key => !present.Contains(key)).ToHashSet();
+
+        var costs = new Dictionary<string, double?>();
+        double? Cost(string name) => costs.TryGetValue(name, out var known) ? known : costs[name] = data.Prices.FindExalted(name);
+
+        bool ShouldStay(ItemAffix affix) => !unwanted.Contains(affix.Key);
+        var rows = OrbComparison.All(item).Where(entry => unwanted.Count == 0 || entry.Choice.Marked is not { } marked || !ShouldStay(marked)).Select(entry =>
+        {
+            var (choice, outcome) = entry;
+            var hits = choice.Essence is { } essence
+                ? missing.Contains($"{essence.Kind} {essence.Name}")
+                    ? [new ModOdds(essence.Name, essence.Kind, 1, [])] : new List<ModOdds>()
+                : outcome.Mods.Where(mod => missing.Contains(mod.Key)).ToList();
+            double? chance = hits.Count == 0 ? 0 : hits.Any(hit => hit.Chance is null) ? null : hits.Sum(hit => hit.Chance);
+            var prices = choice.Items.Select(Cost).ToList();
+            double? cost = prices.Any(price => price is null) ? null : prices.Sum();
+            var loss = outcome.Losses.Where(lost => ShouldStay(lost.Key)).Sum(lost => lost.Value);
+            return (Choice: choice, Hits: hits, Chance: chance, Cost: cost, Loss: loss, PerHit: chance > 0 ? cost / chance : null);
+        }).ToList();
+        // Ein Omen, das nichts ändert, kostet nur
+        rows = rows.Where(row => !rows.Any(other => other.Choice.Orb == row.Choice.Orb && other.Choice.Strength == row.Choice.Strength
+            && ReferenceEquals(other.Choice.Marked, row.Choice.Marked) && other.Choice.Essence == row.Choice.Essence
+            && other.Choice.Items.Length < row.Choice.Items.Length && other.Loss <= row.Loss && IsSame(other.Chance, row.Chance)
+            && other.Hits.Select(hit => hit.Key).ToHashSet().SetEquals(row.Hits.Select(hit => hit.Key)))).ToList();
+        var totals = rows.Zip(data.Prices.FindTotals(rows.Select(row => row.Choice.Items))).ToDictionary(entry => entry.First.Choice, entry => Price(entry.Second));
+
+        object Row((OrbChoice Choice, List<ModOdds> Hits, double? Chance, double? Cost, double Loss, double? PerHit) row) => new
+        {
+            orb = row.Choice.Orb.Label,
+            strength = row.Choice.Strength?.Label,
+            omen = row.Choice.Omen?.Label,
+            lord = row.Choice.Lord?.Label,
+            essence = row.Choice.Essence?.Source,
+            markedMod = row.Choice.Marked?.Name,
+            goalChance = Percent(row.Chance > 0 ? row.Chance : null),
+            topTierChance = row.Chance > 0 && row.Choice.Essence is null
+                ? Percent(row.Hits.Sum(hit => hit.Tiers.Where(tier => tier.Tier.Tier <= TopTier).Sum(tier => tier.Chance ?? 0))) : null,
+            chanceAfterHit = Percent(OrbComparison.ChanceAfterHit(item, row.Choice, row.Hits, missing)),
+            keepLoss = row.Loss > 0 ? Percent(row.Loss) : null,
+            hits = row.Hits.Count == 0 ? null : row.Hits.ToDictionary(hit => hit.Key, hit => Percent(hit.Chance)),
+            cost = totals[row.Choice],
+            costExalted = Round(row.Cost),
+            exaltedPerHit = Round(row.PerHit),
+            costItems = row.Choice.Items,
+        };
+
+        return Write(new
+        {
+            prefixes = AffixesOf(item, AffixKind.Prefix, goal, unwanted),
+            suffixes = AffixesOf(item, AffixKind.Suffix, goal, unwanted),
+            freeSlots = AffixKind.All.ToDictionary(kind => kind, kind => FreeSlots(item, kind)),
+            missingGoals = missing,
+            essenceGoals = CraftingOrbs.EssencesFor(item).Where(essence => missing.Contains($"{essence.Kind} {essence.Name}")
+                && !item.Pool.Mods.Any(mod => mod.Kind == essence.Kind && mod.Name == essence.Name)).Select(essence => essence.Source),
+            options = rows.Where(row => row.Chance > 0).OrderBy(row => row.PerHit ?? double.MaxValue)
+                .GroupBy(row => row.Choice.Orb.Label).SelectMany(group => group.Take(MostPerOrb))
+                .OrderBy(row => row.PerHit ?? double.MaxValue).Take(MostOptions).Select(Row),
+            unknown = rows.Where(row => row.Chance is null).OrderBy(row => row.Cost ?? double.MaxValue).Take(MostPerOrb).Select(Row),
+            removals = rows.Where(row => row.Choice.Orb.Effect == OrbEffect.Remove).OrderBy(row => row.Cost ?? double.MaxValue).Select(Row),
+        });
+    }
+
     [McpServerTool(Name = "orb_outcomes", ReadOnly = true)]
     [Description("""
         What one use of an orb can do to the current item: each mod that can come with its chance and possible tiers,
         which existing mods can be removed with which chance, and the price of orb plus omens (costExalted in Exalted Orbs).
         Chances are percent, null means unknown weight. Names come from current_item.
+        For all mods of one single choice. To find the best choice use compare_orbs.
         """)]
     public string OrbOutcomes(
         [Description("Orb label from current_item, e.g. Exalted, Chaos, Essence, Forgemark")] string orb,
@@ -72,10 +170,15 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Omen label, e.g. Prefix, Suffix or Whittling")] string? omen = null,
         [Description("Abyssal Lord for bones: Amanamu, Kurgal or Ulaman")] string? lord = null,
         [Description("Essence name for the Essence orb")] string? essence = null,
-        [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null)
+        [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null,
+        [Description(RemovedHelp)] string[]? removed = null,
+        [Description(AddedHelp)] string[]? added = null)
     {
-        if (data.LoadItem().Item is not { } item)
+        if (data.LoadItem().Item is not { } current)
             return NoItem;
+        var (item, changeProblem) = OrbComparison.Change(current, removed, added);
+        if (changeProblem is not null)
+            return changeProblem;
 
         var orbs = CraftingOrbs.For(item);
         if (orbs.FirstOrDefault(option => Is(option.Label, orb)) is not { } chosen)
@@ -167,21 +270,24 @@ internal sealed class CraftingTools(CraftingData data)
 
     [McpServerTool(Name = "crafting_rules", ReadOnly = true)]
     [Description("Crafting rules of Path of Exile 2: orbs, omens, essences, desecration, the league's Reforging Bench and proven crafting paths.")]
-    public string CraftingRules()
+    public string CraftingRules() => ReadRules();
+
+    public static string ReadRules()
     {
         using var stream = typeof(CraftingTools).Assembly.GetManifestResourceStream("crafting-regeln.md")!;
         return new StreamReader(stream).ReadToEnd();
     }
 
-    private static List<string> GoalOf(AffixItem item)
+    private List<string> GoalOf(AffixItem item)
     {
-        var keys = item.Pool.Mods.Select(mod => $"{mod.Kind} {mod.Name}")
-            .Concat(item.Pool.Specials.Select(mod => $"{mod.Kind} {mod.Name}"))
-            .ToHashSet();
-        return CraftingData.Goal.Where(keys.Contains).ToList();
+        var keys = KeysOf(item).Select(key => $"{key.Kind} {key.Name}").ToHashSet();
+        return data.Goal.Where(keys.Contains).ToList();
     }
 
-    private static IEnumerable<object> AffixesOf(AffixItem item, string kind, List<string> goal) => item.Affixes
+    private static IEnumerable<(string Kind, string Name)> KeysOf(AffixItem item) => item.Pool.Mods.Select(mod => (mod.Kind, mod.Name))
+        .Concat(item.Pool.Specials.Select(mod => (mod.Kind, mod.Name))).Distinct();
+
+    private static IEnumerable<object> AffixesOf(AffixItem item, string kind, List<string> goal, IReadOnlyList<string> unwanted) => item.Affixes
         .Where(affix => affix.Kind == kind)
         .Select(affix => new
         {
@@ -191,7 +297,8 @@ internal sealed class CraftingTools(CraftingData data)
             affix.Level,
             source = affix.Source,
             isFractured = affix.IsFractured ? true : (bool?)null,
-            isGoal = goal.Contains($"{affix.Kind} {affix.Name}") ? true : (bool?)null,
+            isGoal = goal.Contains(affix.Key) ? true : (bool?)null,
+            isUnwanted = unwanted.Contains(affix.Key) ? true : (bool?)null,
         });
 
     private static int FreeSlots(AffixItem item, string kind) =>
@@ -204,6 +311,9 @@ internal sealed class CraftingTools(CraftingData data)
         var values = items.Select(data.Prices.FindExalted).ToList();
         return values.Any(value => value is null) ? null : Round(values.Sum());
     }
+
+    private static bool IsSame(double? left, double? right) =>
+        left is null ? right is null : right is not null && Math.Abs(left.Value - right.Value) < 1e-9;
 
     private static double? Round(double? value) => value is null ? null : Math.Round(value.Value, 2);
 

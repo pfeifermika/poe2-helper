@@ -13,7 +13,12 @@ internal sealed class AffixCheck : IDisposable
     private bool _isInGame;
     private bool _isOpen;
     private bool _isChatOpen;
-    private AffixItem? _item;
+    private LastItem? _last;
+    private readonly ItemMemory _memory = new();
+    private ItemNotes? _notes;
+    private System.Drawing.Rectangle? _game;
+
+    public event Action? SettingsRequested;
 
     public OnOffSetting OnOff { get; }
 
@@ -22,15 +27,21 @@ internal sealed class AffixCheck : IDisposable
         _isForWell = isForWell;
         _window = new AffixWindow(prices, settings);
         _window.CloseRequested += () => SetOpen(false);
-        _chat = new ChatWindow(prices, settings);
+        _chat = new ChatWindow(prices, settings, _memory.Save);
         _chat.CloseRequested += () => SetChatOpen(false);
         _chat.StepChosen += _window.ShowStep;
+        _window.SettingsRequested += () => SettingsRequested?.Invoke();
+        _chat.TalkChanged += () => _window.ShowTalk(_chat.State, _chat.AnsweredItem is not null);
         _window.AskRequested += () => SetChatOpen(true);
+        _window.AnswerRequested += OpenAnswer;
+        _window.WishesChanged += SaveItem;
         OnOff = new OnOffSetting(settings.IsAffixesOn, isOn => settings.Change(() => settings.IsAffixesOn = isOn));
         OnOff.Changed += () =>
         {
-            if (!OnOff.IsOn)
-                SetOpen(false);
+            if (OnOff.IsOn)
+                return;
+            SetOpen(false);
+            _chat.StopAll();
         };
         key.Use(OnOff);
         key.Copied += Check;
@@ -51,14 +62,40 @@ internal sealed class AffixCheck : IDisposable
     {
         if (!OnOff.IsOn || text is null || GameWindow.FindActive() is null || _isForWell(text) || AffixItem.Parse(text, _pools.Catalog) is not { } item)
             return;
-        LastItem.Save(text);
-        if (_item is { } old && (old.Base != item.Base || old.Name != item.Name && !old.IsMagic))
-            _chat.Reset();
-        else if (_item is { } same && !same.Affixes.Select(affix => affix.Identity).SequenceEqual(item.Affixes.Select(affix => affix.Identity)))
-            _chat.ItemUpdated();
-        _item = item;
-        _window.ShowItem(item);
+        var isSame = _window.ShowItem(item, _memory.Find(item.TalkKey)?.Unwanted ?? []);
+        if (isSame && _notes is not null)
+            _memory.Rename(_notes, item.TalkKey);
+        else
+            _notes = _memory.Use(item.TalkKey);
+        ShowNotes(new LastItem(text, DateTimeOffset.UtcNow));
+    }
+
+    // Holt das Item zurück, zu dem Claude im Hintergrund fertig geworden ist
+    private void OpenAnswer()
+    {
+        if (_chat.AnsweredItem is not { Item: { } last } notes || AffixItem.Parse(last.Text, _pools.Catalog) is not { } item)
+            return;
+        _window.ShowItem(item, notes.Unwanted, true);
+        _notes = _memory.Use(notes.Key);
+        ShowNotes(last);
+        SetChatOpen(true);
+    }
+
+    private void ShowNotes(LastItem last)
+    {
+        _last = last;
+        SaveItem();
+        _chat.SwitchItem(_notes!);
         SetOpen(true);
+    }
+
+    private void SaveItem()
+    {
+        _last = _last! with { Unwanted = _window.Unwanted };
+        _last.Save();
+        _notes!.Unwanted = _window.Unwanted;
+        _notes.Item = _last;
+        _memory.Save();
     }
 
     private void SetOpen(bool isOpen)
@@ -74,19 +111,18 @@ internal sealed class AffixCheck : IDisposable
     private void SetChatOpen(bool isOpen)
     {
         _isChatOpen = isOpen;
-        if (isOpen && GameWindow.FindActive() is { } game)
+        // Nach dem Tippen in der Suche ist das Spiel nicht vorne
+        if (isOpen && (GameWindow.FindActive() ?? _game) is { } game)
             _chat.Open(game);
         else if (!isOpen)
-        {
-            _chat.Hide();
-            _chat.StopClaude();
-        }
+            _chat.CloseTalk();
     }
 
     private void Update()
     {
         if (_isOpen && _isInGame && GameWindow.FindActive() is { } game)
         {
+            _game = game;
             _window.ShowOver(game);
             if (_isChatOpen)
                 _chat.ShowOver(game);
@@ -103,6 +139,6 @@ internal sealed class AffixCheck : IDisposable
     public void Dispose()
     {
         _pools.Dispose();
-        _chat.StopClaude();
+        _chat.StopAll();
     }
 }

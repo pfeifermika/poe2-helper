@@ -47,6 +47,7 @@ internal sealed class TrayApplication : IDisposable
         _hotkeys = [_exchangeRates.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
 
         _exchangeRates.SettingsRequested += OpenSettings;
+        _affixes.SettingsRequested += OpenSettings;
         _menu.Items.Add(_exchangeRates.MenuItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateUpdateItem());
@@ -64,10 +65,10 @@ internal sealed class TrayApplication : IDisposable
         SetInGame(GameWindow.FindActive() is not null);
         _foreground.Changed += window =>
         {
-            // Diese Fenster gehören zum Spiel dazu. Beim Tippen im Chat ruhen die Tasten, die Fenster bleiben.
-            if (_affixes.IsChat(window))
+            // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat ruhen die Tasten, die Fenster bleiben.
+            if (_affixes.IsChat(window) || _affixes.IsWindow(window))
                 SetInGame(false, keepWindows: true);
-            else if (!_genesis.IsWindow(window) && !_affixes.IsWindow(window))
+            else if (!_genesis.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
         };
         var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();

@@ -4,22 +4,23 @@ namespace Poe2Helper.Assistant;
 
 internal sealed record CraftStep(
     string Title, string? Detail, double? Chance, string? Cost, string[]? Items,
-    string? Orb, string? Strength, string? Omen, string? Lord, string? Essence, string? MarkedMod);
+    string? Orb, string? Strength, string? Omen, string? Lord, string? Essence, string? MarkedMod, double? Risk = null);
 
-internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps, string? Total, string? Note)
+internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps, string? Total, string? Note, string? Idea = null)
 {
     public const string Schema = """
-        {"type":"object","additionalProperties":false,"required":["text","steps","total","note"],
+        {"type":"object","additionalProperties":false,"required":["text","steps","total","note","idea"],
          "properties":{
           "text":{"type":"string"},
           "steps":{"type":"array","items":{"type":"object","additionalProperties":false,
-            "required":["title","detail","chance","cost","items","orb","strength","omen","lord","essence","markedMod"],
+            "required":["title","detail","chance","cost","items","orb","strength","omen","lord","essence","markedMod","risk"],
             "properties":{
              "title":{"type":"string"},"detail":{"type":["string","null"]},"chance":{"type":["number","null"]},
              "cost":{"type":["string","null"]},"items":{"type":"array","items":{"type":"string"}},
              "orb":{"type":["string","null"]},"strength":{"type":["string","null"]},"omen":{"type":["string","null"]},
-             "lord":{"type":["string","null"]},"essence":{"type":["string","null"]},"markedMod":{"type":["string","null"]}}}},
-          "total":{"type":["string","null"]},"note":{"type":["string","null"]}}}
+             "lord":{"type":["string","null"]},"essence":{"type":["string","null"]},"markedMod":{"type":["string","null"]},
+             "risk":{"type":["number","null"]}}}},
+          "total":{"type":["string","null"]},"note":{"type":["string","null"]},"idea":{"type":["string","null"]}}}
         """;
 
     // Was Claude gerade tut, für die Anzeige während der Arbeit: (läuft, erledigt)
@@ -38,6 +39,10 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
                 return ("Liest die Mods der Basis", "Mods der Basis gelesen");
             case "prices":
                 return ("Holt Preise", "Preise geholt");
+            case "compare_orbs":
+                var isWhatIf = input.ValueKind == JsonValueKind.Object && new[] { "removed", "added" }.Any(name =>
+                    input.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0);
+                return isWhatIf ? ("Rechnet den nächsten Schritt", "Nächsten Schritt gerechnet") : ("Vergleicht alle Orbs", "Alle Orbs verglichen");
             case "orb_outcomes":
                 var orb = string.Join(" ", new[] { Read("strength"), Read("orb") }.Where(part => !string.IsNullOrEmpty(part)));
                 var extra = new[] { Read("omen"), Read("lord"), Read("essence"), Read("markedMod") }.Where(part => !string.IsNullOrEmpty(part));

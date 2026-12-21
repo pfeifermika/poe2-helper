@@ -18,6 +18,7 @@ internal sealed partial class AffixWindow : SideWindow
     private const double SmallestHeight = 420;
     private const double SmallestOrbWidth = 90;
     private const double ScreenMargin = 40;
+    private const string AllMods = "Alle Mods";
 
     private readonly PriceCheck _prices;
     private readonly AppSettings _settings;
@@ -28,15 +29,26 @@ internal sealed partial class AffixWindow : SideWindow
     private double _height = FullHeight;
     private double _maxWidth = FullWidth;
     private double _maxHeight = FullHeight;
-    private string? _orb;
+    private string _orb = AllMods;
     private int _strength;
     private string? _omen;
     private string? _lord;
     private (string, string, int?)? _marked;
+    private HashSet<(string, string, int?)> _unwanted = [];
     private SpecialMod? _essence;
     private string? _openMod;
 
     public event Action? AskRequested;
+
+    public event Action? AnswerRequested;
+
+    public event Action? SettingsRequested;
+
+    // Ein Stern oder ein Kreuz hat sich geändert
+    public event Action? WishesChanged;
+
+    public IReadOnlyList<string> Unwanted =>
+        _item?.Affixes.Where(IsUnwanted).Select(affix => affix.Key).ToList() ?? [];
 
     protected override WindowOffset? SavedPosition
     {
@@ -79,10 +91,25 @@ internal sealed partial class AffixWindow : SideWindow
 
     protected override void SaveSize() => _settings.Change(() => _settings.AffixSize = new WindowSize(Width, _height));
 
-    public void ShowItem(AffixItem item)
+    // hasOther: Claude hat zu einem anderen Item geantwortet
+    public void ShowTalk(TalkState state, bool hasOther)
+    {
+        TalkMark.Visibility = VisibleWhen(state is TalkState.Open or TalkState.Answered);
+        AskLabel.Text = state switch
+        {
+            TalkState.Working => "Claude arbeitet",
+            TalkState.Answered => "Antwort öffnen",
+            TalkState.Open => "Gespräch öffnen",
+            _ => "Claude fragen",
+        };
+        AnswerButton.Visibility = VisibleWhen(hasOther);
+    }
+
+    // unwanted: die gemerkten Kreuze, falls es ein anderes Item ist. isOther: sicher ein anderes. Gibt zurück, ob es noch dasselbe Item ist.
+    public bool ShowItem(AffixItem item, IReadOnlyList<string> unwanted, bool isOther = false)
     {
         var isSame = false;
-        if (_item is { } old)
+        if (!isOther && _item is { } old)
         {
             var before = old.Affixes.Select(affix => affix.Identity).ToHashSet();
             var after = item.Affixes.Select(affix => affix.Identity).ToHashSet();
@@ -98,16 +125,20 @@ internal sealed partial class AffixWindow : SideWindow
             _added = [];
             _openMod = null;
             _marked = null;
+            _unwanted = item.Affixes.Where(affix => !affix.IsFractured && unwanted.Contains(affix.Key)).Select(affix => affix.Identity).ToHashSet();
+            Search.Clear();
         }
+        _unwanted.IntersectWith(item.Affixes.Select(affix => affix.Identity));
         _item = item;
         AskButton.Visibility = VisibleWhen(ClaudeCode.Find() is not null);
 
         var orbs = CraftingOrbs.For(item);
         var current = orbs.FirstOrDefault(orb => orb.Label == _orb);
-        if (current is null || !isSame && !IsUsable(item, current))
+        if (_orb != AllMods && (current is null || !isSame && !IsUsable(item, current)))
             _orb = (orbs.FirstOrDefault(orb => IsUsable(item, orb)) ?? orbs[0]).Label;
         Scroller.ScrollToTop();
         Refresh();
+        return isSame;
     }
 
     private static bool IsUsable(AffixItem item, CraftingOrb orb) => orb.Effect switch
@@ -126,30 +157,34 @@ internal sealed partial class AffixWindow : SideWindow
         ItemLevel.Text = item.Level.ToString();
 
         var orbs = CraftingOrbs.For(item);
-        var current = orbs.First(orb => orb.Label == _orb);
-        var strength = current.Strengths.Count == 0 ? null : current.Strengths[Math.Min(_strength, current.Strengths.Count - 1)];
-        var omen = current.Omens.FirstOrDefault(option => option.Label == _omen);
-        var lord = current.Lords?.FirstOrDefault(option => option.Label == _lord);
+        var current = orbs.FirstOrDefault(orb => orb.Label == _orb);
+        var strength = current is not { Strengths.Count: > 0 } ? null : current.Strengths[Math.Min(_strength, current.Strengths.Count - 1)];
+        var omen = current?.Omens.FirstOrDefault(option => option.Label == _omen);
+        var lord = current?.Lords?.FirstOrDefault(option => option.Label == _lord);
         var essences = CraftingOrbs.EssencesFor(item)
-            .Where(essence => current.Effect != OrbEffect.Essence || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
+            .Where(essence => current is not { Effect: OrbEffect.Essence } || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
             .ToList();
         _essence = essences.FirstOrDefault(mod => mod.Source == _essence?.Source && mod.Text == _essence?.Text) ?? essences.FirstOrDefault();
-        var marked = item.Affixes.FirstOrDefault(affix => affix.Identity == _marked && CraftingOrbs.CanMark(current, affix));
-        var outcome = AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence, lord?.Label, marked);
+        var markable = current is null ? [] : item.Affixes.Where(affix => CraftingOrbs.CanMark(current, affix)).ToList();
+        var marked = markable.FirstOrDefault(affix => affix.Identity == _marked) ?? markable.FirstOrDefault(IsUnwanted);
+        var outcome = current is not null ? AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _essence, lord?.Label, marked)
+            : new Outcome(item.Lock, [], new Dictionary<ItemAffix, double>());
 
-        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, current, marked);
-        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome, current, marked);
+        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, markable, marked);
+        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome, markable, marked);
         Rows.Children.Clear();
         if (item.Lock is null)
         {
             ShowChoices(item, orbs, current, strength, omen, lord);
-            if (current.Effect == OrbEffect.Essence)
+            if (current is null)
+                outcome = outcome with { Problem = ShowAll(item) };
+            else if (current.Effect == OrbEffect.Essence)
                 ShowEssences(essences);
             else
                 ShowMods(item, outcome.Mods);
         }
 
-        var isDone = current.Effect == OrbEffect.Remove && outcome.Problem is null;
+        var isDone = current is { Effect: OrbEffect.Remove } && outcome.Problem is null;
         Choices.Visibility = VisibleWhen(item.Lock is null);
         Message.Text = outcome.Problem;
         Message.Visibility = VisibleWhen(outcome.Problem is not null);
@@ -158,34 +193,53 @@ internal sealed partial class AffixWindow : SideWindow
         Body.Height = isDone || item.Lock is not null ? double.NaN : _height;
     }
 
-    private void ShowSlots(StackPanel area, string kind, AffixItem item, Outcome outcome, CraftingOrb current, ItemAffix? marked)
+    private void ShowSlots(StackPanel area, string kind, AffixItem item, Outcome outcome, IReadOnlyList<ItemAffix> markable, ItemAffix? marked)
     {
         area.Children.Clear();
         area.Children.Add(new TextBlock { Text = kind, FontSize = 15, Foreground = Find("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) });
         var affixes = item.Affixes.Where(affix => affix.Kind == kind).ToList();
         foreach (var affix in affixes)
         {
+            var isUnwanted = IsUnwanted(affix);
             var content = new DockPanel();
+            if (item.Lock is null && !affix.IsFractured)
+            {
+                var cross = new ToggleButton { Style = (Style)FindResource("UnwantedButton"), IsChecked = isUnwanted };
+                AutomationProperties.SetName(cross, $"{affix.Name} kann weg");
+                cross.Click += (_, _) => ToggleUnwanted(affix);
+                AddRight(content, cross, 28);
+            }
             if (outcome.Losses.TryGetValue(affix, out var loss))
                 AddRight(content, CreateNumber($"−{Percent(loss)}", "LossBrush", 16));
             if (affix.Tier is { } tier)
                 AddRight(content, CreateNumber($"T{tier}", "MutedBrush", 16));
-            content.Children.Add(CreateText(affix.Name, 16));
+            var name = CreateText(affix.Name, 16);
+            if (isUnwanted)
+            {
+                name.Foreground = Find("UnwantedBrush");
+                name.TextDecorations = TextDecorations.Strikethrough;
+            }
+            content.Children.Add(name);
             var slot = new Border
             {
-                Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(4),
-                Background = Find("SurfaceBrush"), BorderThickness = new Thickness(1),
-                BorderBrush = ReferenceEquals(affix, marked) ? Find("LossBrush")
+                Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(8, 0, 2, 0), CornerRadius = new CornerRadius(4),
+                Background = Find(isUnwanted ? "UnwantedAreaBrush" : "SurfaceBrush"), BorderThickness = new Thickness(1),
+                BorderBrush = ReferenceEquals(affix, marked) || isUnwanted ? Find("UnwantedBrush")
                     : _added.Contains(affix.Identity) ? Find("AccentBrush") : Brushes.Transparent,
                 ToolTip = affix.Text, Child = content,
             };
-            if (CraftingOrbs.CanMark(current, affix))
+            if (markable.Contains(affix))
             {
                 slot.Cursor = System.Windows.Input.Cursors.Hand;
                 slot.MouseLeftButtonDown += (_, e) =>
                 {
                     e.Handled = true;
-                    _marked = ReferenceEquals(affix, marked) ? null : affix.Identity;
+                    if (!isUnwanted || ReferenceEquals(affix, marked))
+                    {
+                        ToggleUnwanted(affix);
+                        return;
+                    }
+                    _marked = affix.Identity;
                     Refresh();
                 };
             }
@@ -201,6 +255,21 @@ internal sealed partial class AffixWindow : SideWindow
         }
     }
 
+    private bool IsUnwanted(ItemAffix affix) => _unwanted.Contains(affix.Identity);
+
+    private void ToggleUnwanted(ItemAffix affix)
+    {
+        var isAdded = _unwanted.Add(affix.Identity);
+        if (isAdded)
+            _marked = affix.Identity;
+        else
+            _unwanted.Remove(affix.Identity);
+        if (!isAdded && _marked == affix.Identity)
+            _marked = null;
+        WishesChanged?.Invoke();
+        Refresh();
+    }
+
     // Passen nicht alle Orbs in eine Zeile, gleichmäßig auf mehrere verteilen
     private int OrbColumns(int count)
     {
@@ -209,29 +278,28 @@ internal sealed partial class AffixWindow : SideWindow
         return Math.Max(1, (int)Math.Ceiling(count / (double)Math.Max(1, rows)));
     }
 
-    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
+    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb? current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
     {
         OrbRow.Children.Clear();
+        var star = new Path
+        {
+            Data = Geometry.Parse("M12,3.5 L14.6,8.9 20.5,9.7 16.2,13.8 17.2,19.7 12,16.9 6.8,19.7 7.8,13.8 3.5,9.7 9.4,8.9 Z"),
+            Width = 28, Height = 28, Margin = new Thickness(7), Stretch = Stretch.Uniform, Fill = Find("AccentBrush"),
+        };
+        AddOrb(AllMods, star, true);
         foreach (var orb in orbs)
         {
             var isUsable = IsUsable(item, orb);
             var icon = CreateIcon(orb == current && strength is not null ? strength.Item : orb.Strengths.FirstOrDefault()?.Item ?? _essence?.Source, 42);
             icon.Opacity = isUsable ? 1 : 0.4;
-            var label = new TextBlock
-            {
-                Text = orb.Label, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = Find(isUsable ? "TextBrush" : "MutedBrush"),
-            };
-            var button = CreateChoice("OrbButton", new StackPanel { Children = { icon, label } }, orb == current, () =>
-            {
-                _orb = orb.Label;
-                _openMod = null;
-                Scroller.ScrollToTop();
-            });
-            AutomationProperties.SetName(button, orb.Label);
-            OrbRow.Children.Add(button);
+            AddOrb(orb.Label, icon, isUsable);
         }
-        OrbRow.Columns = OrbColumns(orbs.Count);
+        OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
+        SearchField.Visibility = VisibleWhen(current is null);
+        OrbOptions.Visibility = VisibleWhen(current is not null);
+        Omens.Children.Clear();
+        if (current is null)
+            return;
 
         var used = strength?.Item ?? _essence?.Source ?? "";
         Strengths.Children.Clear();
@@ -240,7 +308,6 @@ internal sealed partial class AffixWindow : SideWindow
                 CreateChoice("SegmentButton", option.Label, option == strength, () => _strength = i)))
             : CreateText(used, 17));
 
-        Omens.Children.Clear();
         if (current.Omens.Count > 0)
         {
             var segment = CreateSegment(current.Omens.Select(option => CreateOmenChoice(option, option == omen))
@@ -261,6 +328,23 @@ internal sealed partial class AffixWindow : SideWindow
         Cost.Children.Add(CreatePrice(_prices.FindTotals([all])[0], 24, 30));
     }
 
+    private void AddOrb(string name, FrameworkElement icon, bool isUsable)
+    {
+        var label = new TextBlock
+        {
+            Text = name, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = Find(isUsable ? "TextBrush" : "MutedBrush"),
+        };
+        var button = CreateChoice("OrbButton", new StackPanel { Children = { icon, label } }, name == _orb, () =>
+        {
+            _orb = name;
+            _openMod = null;
+            Scroller.ScrollToTop();
+        });
+        AutomationProperties.SetName(button, name);
+        OrbRow.Children.Add(button);
+    }
+
     private RadioButton CreateOmenChoice(OrbOmen omen, bool isChecked, Action? choose = null)
     {
         var icon = CreateIcon(omen.Item, 24);
@@ -271,6 +355,33 @@ internal sealed partial class AffixWindow : SideWindow
         button.ToolTip = omen.Item;
         AutomationProperties.SetName(button, omen.Item);
         return button;
+    }
+
+    // Gibt die Meldung zurück, wenn die Liste leer ist
+    private string? ShowAll(AffixItem item)
+    {
+        var all = ModSources.For(item, IsUnwanted);
+        if (all.Count == 0)
+            return "Alle Plätze sind belegt. Kreuze oben an, was weg kann.";
+        var found = all.Where(row => row.Mod.Name.Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(row => _settings.MarkedMods.Contains(row.Mod.Key)).ThenByDescending(row => row.Mod.Chance ?? -1).ToList();
+        foreach (var row in found)
+            AddMod(item, row.Mod, _settings.MarkedMods.Contains(row.Mod.Key), false, row.Item);
+        return found.Count == 0 ? "Kein Mod gefunden." : null;
+    }
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        SearchPlaceholder.Visibility = VisibleWhen(Search.Text.Length == 0);
+        Scroller.ScrollToTop();
+        Refresh();
+    }
+
+    // Nur zum Tippen nimmt das Fenster dem Spiel den Fokus
+    private void OnSearchClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        Activate();
+        Search.Focus();
     }
 
     private void ShowMods(AffixItem item, IReadOnlyList<ModOdds> mods)
@@ -290,7 +401,7 @@ internal sealed partial class AffixWindow : SideWindow
     private void AddTotal(double? chance)
     {
         var content = new DockPanel { Height = 38 };
-        AddRight(content, CreateNumber(Percent(chance), "TextBrush", 19, TextAlignment.Right), 66);
+        AddRight(content, CreateNumber(Percent(chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
         var label = CreateText("Zusammen", 17);
         label.Foreground = Find("MutedBrush");
         content.Children.Add(label);
@@ -301,7 +412,7 @@ internal sealed partial class AffixWindow : SideWindow
         });
     }
 
-    private void AddMod(AffixItem item, ModOdds mod, bool isMarked, bool hasLords)
+    private void AddMod(AffixItem item, ModOdds mod, bool isMarked, bool hasLords, string? source = null)
     {
         var star = new ToggleButton { Style = (Style)FindResource("StarButton"), IsChecked = isMarked };
         star.Click += (_, _) =>
@@ -311,12 +422,22 @@ internal sealed partial class AffixWindow : SideWindow
                 if (!_settings.MarkedMods.Remove(mod.Key))
                     _settings.MarkedMods.Add(mod.Key);
             });
+            WishesChanged?.Invoke();
             Refresh();
         };
 
-        var content = new DockPanel { Height = 38 };
-        AddRight(content, CreateNumber(Percent(mod.Chance), "TextBrush", 19, TextAlignment.Right), 66);
-        AddRight(content, CreateNumber(TierRange(mod), "TextBrush", 17), 52);
+        var content = new DockPanel { MinHeight = 38 };
+        AddRight(content, CreateNumber(Percent(mod.Chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
+        if (source is null)
+        {
+            AddRight(content, CreateNumber(TierRange(mod), "TextBrush", 17), 52);
+        }
+        else
+        {
+            var icon = CreateIcon(source, 32);
+            icon.ToolTip = source;
+            AddRight(content, icon, 32);
+        }
         AddRight(content, CreateKind(mod.Kind), 48);
         if (hasLords)
         {
@@ -324,14 +445,18 @@ internal sealed partial class AffixWindow : SideWindow
             lord.Foreground = Find("MutedBrush");
             AddRight(content, lord, 80);
         }
-        content.Children.Add(CreateText(mod.Name, 17));
+        var name = CreateText(mod.Name, 17);
+        if (source is not null)
+            name.TextWrapping = TextWrapping.Wrap;
+        content.Children.Add(name);
 
-        var isOpen = _openMod == mod.Key;
+        var key = mod.Key + source;
+        var isOpen = _openMod == key;
         var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.Name };
         AutomationProperties.SetName(button, mod.Name);
         button.Click += (_, _) =>
         {
-            _openMod = isOpen ? null : mod.Key;
+            _openMod = isOpen ? null : key;
             Refresh();
         };
         Rows.Children.Add(new DockPanel { Children = { star, button } });
@@ -387,6 +512,10 @@ internal sealed partial class AffixWindow : SideWindow
             Rows.Children.Add(button);
         }
     }
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+
+    private void OnAnswerClick(object sender, RoutedEventArgs e) => AnswerRequested?.Invoke();
 
     private void OnAskClick(object sender, RoutedEventArgs e) => AskRequested?.Invoke();
 
@@ -459,10 +588,8 @@ internal sealed partial class AffixWindow : SideWindow
         return icon;
     }
 
-    private TextBlock CreateNumber(string text, string ink, double size, TextAlignment alignment = TextAlignment.Left) => new()
-    {
-        Text = text, FontSize = size, Foreground = Find(ink), Style = (Style)FindResource("Number"), TextAlignment = alignment,
-    };
+    private InlineNumber CreateNumber(string text, string ink, double size, TextAlignment alignment = TextAlignment.Left, double? textSize = null) =>
+        new(text, size, textSize ?? size) { Foreground = Find(ink), TextAlignment = alignment };
 
     private TextBlock CreateKind(string kind)
     {

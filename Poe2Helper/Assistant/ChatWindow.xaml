@@ -10,22 +10,71 @@
     <local:SideWindow.Resources>
         <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
         <SolidColorBrush x:Key="FieldBrush" Color="#2D3236" />
+        <SolidColorBrush x:Key="RiskBrush" Color="#F07F73" />
 
         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
 
         <Style x:Key="ActionButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
+            <Setter Property="Height" Value="36" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Area" Height="36" Padding="14,0" CornerRadius="5" BorderThickness="1"
+                        <Border x:Name="Area" Padding="14,0" CornerRadius="5" BorderThickness="1"
                                 BorderBrush="{StaticResource BorderLineBrush}" Background="{StaticResource SurfaceBrush}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Area" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LinkButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PlanStyle" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource BackgroundBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Area" Height="42" CornerRadius="5" Background="{StaticResource AccentBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="#E8C882" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Area" Property="Opacity" Value="0.5" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -62,6 +111,8 @@
         <DockPanel DockPanel.Dock="Top" Margin="16,4,4,0">
             <Button DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="Schließen"
                     AutomationProperties.Name="Schließen" Click="OnCloseClick" />
+            <Button x:Name="NewButton" DockPanel.Dock="Right" Margin="12,0,4,0" Style="{StaticResource ActionButton}" Content="Neu anfangen"
+                    Visibility="Collapsed" Click="OnNewClick" />
             <TextBlock Text="Claude" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
 
@@ -82,8 +133,18 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer x:Name="Scroller" Focusable="False" VerticalScrollBarVisibility="Auto" Margin="0,0,4,0">
-            <StackPanel x:Name="Messages" Margin="16,8,12,16" />
-        </ScrollViewer>
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" Padding="12,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="3*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="IdeasButton" Height="42" Style="{StaticResource ActionButton}" Content="Verbessern" Click="OnIdeasClick" />
+                <Button x:Name="PlanButton" Grid.Column="2" Style="{StaticResource PlanStyle}" Content="Markiertes umsetzen" Click="OnPlanClick" />
+            </Grid>
+        </Border>
+
+        <ScrollViewer x:Name="Scroller" Focusable="False" VerticalScrollBarVisibility="Auto" Margin="0,0,4,0" />
     </DockPanel>
 </local:SideWindow>
