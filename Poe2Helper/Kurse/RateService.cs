@@ -124,7 +124,7 @@ internal sealed class RateService : IDisposable
             if (!await TryAsync(() => LoadUniquesAsync(current, token), token) && BlockedUntil is null)
                 _nextAttempt = DateTimeOffset.UtcNow + RetryDelay;
         }
-        if (DateTimeOffset.UtcNow - Catalog.KindsLoadedAt > CatalogAge)
+        if (DateTimeOffset.UtcNow - Catalog.KindsLoadedAt > CatalogAge || CatalogSource.LacksTypes(Catalog))
         {
             await TryAsync(async () => SetCatalog(await Task.Run(() => CatalogSource.LoadKindsAsync(Catalog, current, token), token)), token);
             Changed?.Invoke();

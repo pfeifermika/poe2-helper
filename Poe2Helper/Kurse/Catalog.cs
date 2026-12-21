@@ -16,6 +16,7 @@ internal sealed class Catalog
 
     public DateTimeOffset NamesLoadedAt { get; init; }
     public DateTimeOffset KindsLoadedAt { get; init; }
+    public IReadOnlyList<string> KindTypes { get; init; } = [];
     public IReadOnlyList<League> Leagues { get; init; } = [];
     public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, ItemKind> Kinds { get; init; } = new Dictionary<string, ItemKind>();
@@ -82,11 +83,15 @@ internal static class CatalogSource
         {
             NamesLoadedAt = DateTimeOffset.UtcNow,
             KindsLoadedAt = previous.KindsLoadedAt,
+            KindTypes = previous.KindTypes,
             Leagues = leagues.Select(l => new League(l.Name, l == current)).ToList(),
             Names = names,
             Kinds = previous.Kinds,
         };
     }
+
+    // Neue Kategorien sollen nicht erst nach einem Tag kommen
+    public static bool LacksTypes(Catalog catalog) => Types.Any(t => !catalog.KindTypes.Contains(t.Type));
 
     public static async Task<Catalog> LoadKindsAsync(Catalog previous, string league, CancellationToken token)
     {
@@ -104,6 +109,7 @@ internal static class CatalogSource
         {
             NamesLoadedAt = previous.NamesLoadedAt,
             KindsLoadedAt = DateTimeOffset.UtcNow,
+            KindTypes = [.. Types.Select(t => t.Type)],
             Leagues = previous.Leagues,
             Names = previous.Names,
             Kinds = kinds,
