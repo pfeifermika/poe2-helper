@@ -113,9 +113,10 @@ internal sealed partial class AffixWindow : SideWindow
         {
             var before = old.Affixes.Select(affix => affix.Identity).ToHashSet();
             var after = item.Affixes.Select(affix => affix.Identity).ToHashSet();
-            // Wird aus einem Magic ein Rare, ändert sich der Name
+            // Beim Craften ändert sich der Name eines Magics, was drauf bleibt behält aber seinen Wert
             isSame = old.Base == item.Base && old.Level == item.Level
-                && (old.Name == item.Name || old.IsMagic && before.Overlaps(after));
+                && (old.Name == item.Name || old.IsMagic && old.Affixes.Any(affix =>
+                    item.Affixes.Any(other => other.Identity == affix.Identity && other.Text == affix.Text)));
             // Nochmal kopiert bleibt der neue Mod markiert
             if (isSame && !before.SetEquals(after))
                 _added = after.Except(before).ToHashSet();

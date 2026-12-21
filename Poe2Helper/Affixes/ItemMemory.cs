@@ -31,22 +31,16 @@ internal sealed class ItemMemory
 
     public ItemNotes? Find(string key) => _items.FirstOrDefault(notes => notes.Key == key);
 
-    public ItemNotes Use(string key)
+    public ItemNotes Use(string key) => Use(Find(key) ?? new ItemNotes { Key = key });
+
+    public ItemNotes Use(ItemNotes notes)
     {
-        var notes = Find(key) ?? new ItemNotes { Key = key };
         _items.Remove(notes);
         _items.RemoveAll(IsEmpty);
         _items.Insert(0, notes);
         if (_items.Count > MostItems)
             _items.RemoveRange(MostItems, _items.Count - MostItems);
         return notes;
-    }
-
-    // Aus einem Magic wird ein Rare mit neuem Namen
-    public void Rename(ItemNotes notes, string key)
-    {
-        _items.RemoveAll(other => other.Key == key && other != notes);
-        notes.Key = key;
     }
 
     public void Save() => Storage.Save(FileName, _items.Where(notes => !IsEmpty(notes)).ToList());

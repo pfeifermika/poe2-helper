@@ -62,9 +62,11 @@ internal sealed class AffixCheck : IDisposable
     {
         if (!OnOff.IsOn || text is null || GameWindow.FindActive() is null || _isForWell(text) || AffixItem.Parse(text, _pools.Catalog) is not { } item)
             return;
-        var isSame = _window.ShowItem(item, _memory.Find(item.TalkKey)?.Unwanted ?? []);
+        // Ein gecraftetes Item hat unter seinem neuen Namen noch keine Notizen
+        var known = _memory.Find(item.TalkKey);
+        var isSame = _window.ShowItem(item, known?.Unwanted ?? [], known is not null && known != _notes);
         if (isSame && _notes is not null)
-            _memory.Rename(_notes, item.TalkKey);
+            _notes.Key = item.TalkKey;
         else
             _notes = _memory.Use(item.TalkKey);
         ShowNotes(new LastItem(text, DateTimeOffset.UtcNow));
@@ -76,7 +78,7 @@ internal sealed class AffixCheck : IDisposable
         if (_chat.AnsweredItem is not { Item: { } last } notes || AffixItem.Parse(last.Text, _pools.Catalog) is not { } item)
             return;
         _window.ShowItem(item, notes.Unwanted, true);
-        _notes = _memory.Use(notes.Key);
+        _notes = _memory.Use(notes);
         ShowNotes(last);
         SetChatOpen(true);
     }
