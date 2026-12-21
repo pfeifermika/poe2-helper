@@ -21,7 +21,10 @@ internal sealed class OnlineCatalog<T> : IDisposable where T : class, ICatalog
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(10);
     private static readonly HttpClient Client = Http.Create();
 
-    private sealed record SavedCatalog(string? ETag, T Catalog);
+    // Ändert sich mit jeder gebauten Version der App
+    private static readonly Guid AppBuild = typeof(OnlineCatalog<T>).Module.ModuleVersionId;
+
+    private sealed record SavedCatalog(string? ETag, T Catalog, Guid Build);
 
     private readonly string _url;
     private readonly string _fileName;
@@ -36,9 +39,10 @@ internal sealed class OnlineCatalog<T> : IDisposable where T : class, ICatalog
     {
         _url = BaseUrl + path;
         _fileName = fileName;
-        _saved = Storage.Load<SavedCatalog>(fileName) is { Catalog.IsComplete: true } saved
+        // Eine andere Version hat beim Speichern vielleicht Felder weggelassen, die sie nicht kennt
+        _saved = Storage.Load<SavedCatalog>(fileName) is { Catalog.IsComplete: true } saved && saved.Build == AppBuild
             ? saved
-            : new SavedCatalog(null, LoadBuiltIn(fileName));
+            : new SavedCatalog(null, LoadBuiltIn(fileName), AppBuild);
         _timer.Tick += (_, _) => Refresh();
     }
 
@@ -76,7 +80,7 @@ internal sealed class OnlineCatalog<T> : IDisposable where T : class, ICatalog
         await using var content = await response.Content.ReadAsStreamAsync(token);
         if (await JsonSerializer.DeserializeAsync<T>(content, cancellationToken: token) is not { IsComplete: true } catalog)
             return null;
-        var update = new SavedCatalog(response.Headers.ETag?.ToString(), catalog);
+        var update = new SavedCatalog(response.Headers.ETag?.ToString(), catalog, AppBuild);
         Storage.Save(_fileName, update);
         return update;
     }
