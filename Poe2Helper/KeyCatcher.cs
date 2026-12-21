@@ -83,7 +83,7 @@ internal sealed class KeyCatcher : IDisposable
         return CallNextHookEx(_hook, code, message, data);
     }
 
-    private static ModifierKeys HeldModifiers()
+    public static ModifierKeys HeldModifiers()
     {
         var held = ModifierKeys.None;
         if (KeyState.IsDown(Keys.ControlKey))

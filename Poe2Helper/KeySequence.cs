@@ -3,7 +3,7 @@ using System.Windows.Forms;
 
 namespace Poe2Helper;
 
-// Tasten fürs Spiel, in einem Rutsch gesendet. Gedrückte Modifier lässt sie vorher los.
+// Tasten fürs Spiel, in einem Rutsch gesendet. Gedrückte Modifier lässt sie vorher los, außer mit keepHeld.
 internal sealed class KeySequence
 {
     private const uint INPUT_KEYBOARD = 1;
@@ -17,8 +17,10 @@ internal sealed class KeySequence
 
     private readonly List<Input> _inputs = [];
 
-    public KeySequence()
+    public KeySequence(bool keepHeld = false)
     {
+        if (keepHeld)
+            return;
         foreach (var key in Modifiers.Where(KeyState.IsDown))
             Up(key);
     }

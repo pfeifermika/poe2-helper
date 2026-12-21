@@ -114,7 +114,11 @@ internal sealed class CheckKey : IKeySetting, IDisposable
         {
             _previous = null;
         }
-        new KeySequence().Down(Keys.LControlKey).Tap(Keys.C).Up(Keys.LControlKey).Send();
+        // Ein losgelassenes Strg gilt bis zum nächsten echten Druck als oben, auch wenn der Finger noch drauf ist
+        if (KeyCatcher.HeldModifiers() == ModifierKeys.Control)
+            new KeySequence(keepHeld: true).Tap(Keys.C).Send();
+        else
+            new KeySequence().Down(Keys.LControlKey).Tap(Keys.C).Up(Keys.LControlKey).Send();
         WaitForCopy();
     }
 
