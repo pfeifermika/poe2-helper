@@ -74,7 +74,7 @@ internal sealed class CraftingTools(CraftingData data)
         chanceAfterHit: goalChance of the same orb used once more, after the first one brought a goal mod.
         keepLoss: chance to lose a mod that should stay, these are all that are not isUnwanted.
         With unwanted mods only those are marked for Forgemark and Bloodvial. Omens that change nothing here are left out.
-        essenceGoals: essences for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known. removals: orbs that only remove, keepLoss as above.
+        essenceGoals: essences for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known, Prefix and Suffix omens can be missing there although they rule out the other side. removals: orbs that only remove, keepLoss as above.
         """)]
     public string CompareOrbs(
         [Description("Wanted mods, names as in mod_pool. Default: the player's goal mods")] string[]? goals = null,
@@ -118,6 +118,7 @@ internal sealed class CraftingTools(CraftingData data)
         rows = rows.Where(row => !rows.Any(other => other.Choice.Orb == row.Choice.Orb && other.Choice.Strength == row.Choice.Strength
             && ReferenceEquals(other.Choice.Marked, row.Choice.Marked) && other.Choice.Essence == row.Choice.Essence
             && other.Choice.Items.Length < row.Choice.Items.Length && other.Loss <= row.Loss && IsSame(other.Chance, row.Chance)
+            && (row.Chance is not null || other.Choice.Lord == row.Choice.Lord)
             && other.Hits.Select(hit => hit.Key).ToHashSet().SetEquals(row.Hits.Select(hit => hit.Key)))).ToList();
         var totals = rows.Zip(data.Prices.FindTotals(rows.Select(row => row.Choice.Items))).ToDictionary(entry => entry.First.Choice, entry => Price(entry.Second));
 
@@ -134,7 +135,8 @@ internal sealed class CraftingTools(CraftingData data)
                 ? Percent(row.Hits.Sum(hit => hit.Tiers.Where(tier => tier.Tier.Tier <= TopTier).Sum(tier => tier.Chance ?? 0))) : null,
             chanceAfterHit = Percent(OrbComparison.ChanceAfterHit(item, row.Choice, row.Hits, missing)),
             keepLoss = row.Loss > 0 ? Percent(row.Loss) : null,
-            hits = row.Hits.Count == 0 ? null : row.Hits.ToDictionary(hit => hit.Key, hit => Percent(hit.Chance)),
+            hits = row.Hits.Count == 0 ? null : row.Hits.GroupBy(hit => hit.Key)
+                .ToDictionary(group => group.Key, group => Percent(group.Any(hit => hit.Chance is null) ? null : group.Sum(hit => hit.Chance))),
             cost = totals[row.Choice],
             costExalted = Round(row.Cost),
             exaltedPerHit = Round(row.PerHit),
@@ -265,7 +267,7 @@ internal sealed class CraftingTools(CraftingData data)
         exalted is the value in Exalted Orbs, use it to compare and add up prices in different units.
         """)]
     public string Prices([Description("Exact item names")] string[] items) =>
-        Write(items.Zip(data.Prices.FindTotals(items.Select(name => new[] { name })))
+        Write(items.Zip(data.Prices.FindTotals(items.Select(name => new[] { name }))).DistinctBy(entry => entry.First)
             .ToDictionary(entry => entry.First, entry => new { price = Price(entry.Second) ?? "unbekannt", exalted = Round(data.Prices.FindExalted(entry.First)) }));
 
     [McpServerTool(Name = "crafting_rules", ReadOnly = true)]
