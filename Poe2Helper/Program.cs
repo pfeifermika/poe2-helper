@@ -8,14 +8,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // Muss zuerst laufen, bei Installation und Update endet die App hier
-        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
-
+        // Vor Velopack, sonst installiert der Server ein geladenes Update und beendet dabei die laufende App
         if (args is [Assistant.AssistantServer.Argument, .. var files])
         {
             Assistant.AssistantServer.Run(files.FirstOrDefault());
             return;
         }
+
+        // Muss vor dem Rest laufen, bei Installation und Update endet die App hier
+        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
 
         using var mutex = new Mutex(true, @"Local\Poe2Helper", out var isFirstInstance);
         if (!isFirstInstance)
