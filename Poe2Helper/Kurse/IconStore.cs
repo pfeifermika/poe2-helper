@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -35,18 +34,17 @@ internal sealed class IconStore
     private static ImageSource AddTier(BitmapSource image, string tier)
     {
         double width = image.PixelWidth, height = image.PixelHeight;
-        var text = new FormattedText(tier, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
-            new Typeface("Georgia"), height * 0.42, System.Windows.Media.Brushes.White, 1);
-        var shape = text.BuildGeometry(new System.Windows.Point());
-        var bounds = shape.Bounds;
-        var margin = height * 0.05;
-        var outline = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black, height * 0.08) { LineJoin = PenLineJoin.Round };
+        // Maße aus einem Bild vom Spiel, eine Schrift trifft die schmalen Striche nicht
+        var shape = Geometry.Parse(string.Concat(Enumerable.Range(0, tier.Length)
+            .Select(i => FormattableString.Invariant($"M{-9.3 * i},0 v-20 h-5.4 v2 l1.2,1 v17 z "))));
+        shape = shape.Clone();
+        shape.Transform = new MatrixTransform(height / 100, 0, 0, height / 100, width - height * 0.112, height * 0.885);
+        var outline = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black, height * 0.032) { LineJoin = PenLineJoin.Round };
 
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             context.DrawImage(image, new Rect(0, 0, width, height));
-            context.PushTransform(new TranslateTransform(width - margin - bounds.Right, height - margin - bounds.Bottom));
             context.DrawGeometry(null, outline, shape);
             context.DrawGeometry(System.Windows.Media.Brushes.White, null, shape);
         }
