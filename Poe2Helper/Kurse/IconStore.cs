@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -8,6 +10,8 @@ namespace Poe2Helper.Kurse;
 
 internal sealed class IconStore
 {
+    public const char TierMark = '#';
+
     private const string NinjaUrl = "https://assets.poe.ninja/";
     private const string GggUrl = "https://web.poecdn.com/gen/image/";
     private static readonly string Folder = Path.Combine(Storage.Folder, "icons");
@@ -17,13 +21,39 @@ internal sealed class IconStore
 
     public ImageSource? Get(string? url)
     {
-        if (url is null || GetPath(url) is not { } path)
+        if (url is null)
             return null;
         if (_cache.TryGetValue(url, out var icon))
             return icon;
-        if (!File.Exists(path))
+        var parts = url.Split(TierMark);
+        if (GetPath(parts[0]) is not { } path || !File.Exists(path))
             return null;
-        return _cache[url] = Read(path);
+        var image = Read(path);
+        return _cache[url] = image is not null && parts.Length > 1 ? AddTier(image, parts[1]) : image;
+    }
+
+    private static ImageSource AddTier(BitmapSource image, string tier)
+    {
+        double width = image.PixelWidth, height = image.PixelHeight;
+        var text = new FormattedText(tier, CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+            new Typeface("Georgia"), height * 0.42, System.Windows.Media.Brushes.White, 1);
+        var shape = text.BuildGeometry(new System.Windows.Point());
+        var bounds = shape.Bounds;
+        var margin = height * 0.05;
+        var outline = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black, height * 0.08) { LineJoin = PenLineJoin.Round };
+
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawImage(image, new Rect(0, 0, width, height));
+            context.PushTransform(new TranslateTransform(width - margin - bounds.Right, height - margin - bounds.Bottom));
+            context.DrawGeometry(null, outline, shape);
+            context.DrawGeometry(System.Windows.Media.Brushes.White, null, shape);
+        }
+        var result = new RenderTargetBitmap(image.PixelWidth, image.PixelHeight, 96, 96, PixelFormats.Pbgra32);
+        result.Render(visual);
+        result.Freeze();
+        return result;
     }
 
     public static async Task<bool> DownloadMissingAsync(IEnumerable<string?> urls, CancellationToken token)
@@ -81,7 +111,7 @@ internal sealed class IconStore
         return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 ? Path.Combine(Folder, name) : null;
     }
 
-    private static ImageSource? Read(string path)
+    private static BitmapSource? Read(string path)
     {
         try
         {

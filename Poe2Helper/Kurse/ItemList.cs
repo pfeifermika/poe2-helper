@@ -51,7 +51,7 @@ internal sealed partial class ItemList
             if (!catalog.Names.TryGetValue(id, out var name))
                 continue;
             var kind = catalog.Kinds.GetValueOrDefault(name);
-            items.Add(new ExchangeItem(id, name, kind?.Category ?? Catalog.OtherCategory, kind?.Image, price));
+            items.Add(new ExchangeItem(id, name, kind?.Category ?? Catalog.OtherCategory, catalog.FindImage(name), price));
         }
 
         _byId = items.ToDictionary(i => i.Id);

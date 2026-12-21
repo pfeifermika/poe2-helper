@@ -69,7 +69,7 @@ internal sealed class PriceCheck(RateService service)
     public double? FindExalted(string name) =>
         service.Rates is { } rates && new ItemList(rates, service.Catalog).FindByName(name) is { } item ? item.Price.Exalted : null;
 
-    public string? FindImage(string name) => service.Catalog.Kinds.GetValueOrDefault(name)?.Image;
+    public string? FindImage(string name) => service.Catalog.FindImage(name);
 
     private static ValueTier TierOf(string unit) => unit switch
     {
@@ -108,6 +108,6 @@ internal sealed class PriceCheck(RateService service)
     private UnitAmount Amount(double value, string unit)
     {
         var name = service.Catalog.Names.GetValueOrDefault(unit, "");
-        return new UnitAmount(NumberText.Rate(value), name, service.Catalog.Kinds.GetValueOrDefault(name)?.Image);
+        return new UnitAmount(NumberText.Rate(value), name, service.Catalog.FindImage(name));
     }
 }

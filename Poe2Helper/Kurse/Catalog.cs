@@ -20,6 +20,18 @@ internal sealed class Catalog
     public IReadOnlyList<League> Leagues { get; init; } = [];
     public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, ItemKind> Kinds { get; init; } = new Dictionary<string, ItemKind>();
+
+    // Greater und Perfect mit demselben Bild wie das normale Item bekommen II und III wie im Spiel
+    public string? FindImage(string name)
+    {
+        var image = Kinds.GetValueOrDefault(name)?.Image;
+        var tier = name.StartsWith("Greater ", StringComparison.Ordinal) ? "II"
+            : name.StartsWith("Perfect ", StringComparison.Ordinal) ? "III"
+            : null;
+        return image is not null && tier is not null && Kinds.GetValueOrDefault(name[(name.IndexOf(' ') + 1)..])?.Image == image
+            ? $"{image}{IconStore.TierMark}{tier}"
+            : image;
+    }
 }
 
 internal static class CatalogSource
