@@ -75,6 +75,9 @@ internal abstract class SideWindow : Window
 
     public void ShowOver(System.Drawing.Rectangle game)
     {
+        // Schon an seinem Platz, neu setzen würde flackern
+        if (IsVisible && _game == game)
+            return;
         _game = game;
         var handle = new WindowInteropHelper(this).EnsureHandle();
         // Erst auf den Bildschirm setzen, damit dessen Skalierung gilt
