@@ -487,9 +487,9 @@ internal sealed partial class ChatWindow : SideWindow
         Foreground = (Brush)FindResource(brush),
     };
 
-    private Button CreateButton(string text, Action click, double width = double.NaN)
+    private Button CreateButton(string text, Action click)
     {
-        var button = new Button { Content = text, Width = width, Style = (Style)FindResource("ActionButton") };
+        var button = new Button { Content = text, Style = (Style)FindResource("ActionButton") };
         button.Click += (_, _) => click();
         return button;
     }
