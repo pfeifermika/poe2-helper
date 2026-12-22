@@ -32,6 +32,13 @@ internal sealed class GameLog : IDisposable
             _timer.Start();
     }
 
+    // Was bis zum nächsten Start ins Log kommt, zählt nicht mehr
+    public void Forget()
+    {
+        _timer.Stop();
+        _path = null;
+    }
+
     private void Open(string path)
     {
         if (path == _path || !File.Exists(path))

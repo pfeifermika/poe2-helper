@@ -85,6 +85,7 @@ internal sealed class TrayApplication : IDisposable
         _checkKey.SetInGame(isInGame);
         _hideout.Hotkey.SetActive(isInGame);
         _buffs.SetInGame(isInGame);
+        _genesis.Hotkey.SetActive(isInGame);
         if (keepWindows)
             return;
         _genesis.SetInGame(isInGame);

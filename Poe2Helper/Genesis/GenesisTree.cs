@@ -17,9 +17,13 @@ internal sealed class GenesisTree : IDisposable
         _onOff = new OnOffSetting(settings.IsGenesisOn, isOn => settings.Change(() => settings.IsGenesisOn = isOn));
         _onOff.Changed += () =>
         {
-            _log.SetInGame(_isInGame && _onOff.IsOn);
-            if (!_onOff.IsOn)
-                SetOpen(false);
+            if (_onOff.IsOn)
+            {
+                _log.SetInGame(_isInGame);
+                return;
+            }
+            _log.Forget();
+            SetOpen(false);
         };
         Hotkey = new HotkeySetting("Genesis Tree", settings.GenesisHotkey,
             combo => settings.Change(() => settings.GenesisHotkey = combo), _onOff);
