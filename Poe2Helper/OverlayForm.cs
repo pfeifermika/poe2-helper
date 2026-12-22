@@ -14,6 +14,13 @@ internal abstract class OverlayForm : Form
 
     private const int InputCheckMs = 30;
 
+    // Ein zweiter Druck auf die Taste zum Prüfen bricht das Lesen nicht ab
+    private static readonly HashSet<Keys> CheckKeys =
+    [
+        Keys.C, Keys.ControlKey, Keys.LControlKey, Keys.RControlKey, Keys.Menu, Keys.LMenu, Keys.RMenu,
+        Keys.ShiftKey, Keys.LShiftKey, Keys.RShiftKey,
+    ];
+
     protected const TextFormatFlags TextFlags =
         TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
 
@@ -28,6 +35,8 @@ internal abstract class OverlayForm : Form
     private readonly System.Windows.Forms.Timer _inputTimer = new() { Interval = InputCheckMs };
     private readonly bool[] _keysDown = new bool[255];
     private bool _isClickThrough = true;
+    private bool _isReading;
+    private bool _wasPressed;
 
     protected UnitIcons Icons { get; } = new();
 
@@ -44,8 +53,10 @@ internal abstract class OverlayForm : Form
         _hideTimer.Tick += (_, _) => HidePopup();
         _inputTimer.Tick += (_, _) =>
         {
-            if (HasNewPress())
-                HidePopup();
+            if (!HasNewPress())
+                return;
+            _wasPressed = true;
+            HidePopup();
         };
         CreateHandle();
     }
@@ -70,8 +81,25 @@ internal abstract class OverlayForm : Form
         UpdateStyles();
     }
 
+    // Vor dem Lesen des Bildschirms aufrufen, danach sagt IsStillWanted, ob das Ergebnis noch erscheinen soll
+    public void WatchInput()
+    {
+        _isReading = true;
+        _wasPressed = false;
+        HasNewPress();
+        _inputTimer.Start();
+    }
+
+    public bool IsStillWanted()
+    {
+        _wasPressed |= HasNewPress();
+        _inputTimer.Stop();
+        return !_wasPressed;
+    }
+
     protected void ShowFor(int durationMs)
     {
+        _isReading = false;
         Invalidate();
         Show();
         _hideTimer.Interval = durationMs;
@@ -122,8 +150,8 @@ internal abstract class OverlayForm : Form
         var hasNew = false;
         for (var key = 1; key < _keysDown.Length; key++)
         {
-            var isDown = KeyState.IsDown((Keys)key);
-            hasNew |= isDown && !_keysDown[key];
+            var (isDown, wasPressed) = KeyState.Read((Keys)key);
+            hasNew |= (isDown || wasPressed) && !_keysDown[key] && !(_isReading && CheckKeys.Contains((Keys)key));
             _keysDown[key] = isDown;
         }
         return hasNew;

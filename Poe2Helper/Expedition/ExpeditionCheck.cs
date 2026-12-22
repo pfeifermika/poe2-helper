@@ -57,12 +57,12 @@ internal sealed partial class ExpeditionCheck : IDisposable
             Task<IReadOnlyList<IReadOnlyList<TextWord>>> reading;
             try
             {
-                if (_overlay.Visible || _note.Visible || covering.Count > 0)
-                {
-                    _overlay.HidePopup();
-                    _note.HidePopup();
+                var isCovered = _overlay.Visible || _note.Visible || covering.Count > 0;
+                _overlay.HidePopup();
+                _note.HidePopup();
+                _overlay.WatchInput();
+                if (isCovered)
                     await Task.Delay(HideMs);
-                }
                 // Das Bild entsteht sofort beim Aufruf, zum Lesen dürfen die Fenster wieder da sein
                 reading = _scanner.ReadAsync(area);
             }
@@ -72,7 +72,7 @@ internal sealed partial class ExpeditionCheck : IDisposable
             }
             var rows = FindRows(await reading, game.Height);
             // Ohne Meldung, denn auch ein Strg+C neben ein Item landet hier
-            if (rows.Count > 0 && GameWindow.FindActive() == game)
+            if (_overlay.IsStillWanted() && rows.Count > 0 && GameWindow.FindActive() == game)
                 _overlay.ShowRewards(rows);
         }
         catch (Win32Exception)

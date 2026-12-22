@@ -55,8 +55,9 @@ internal sealed partial class WellCheck : IDisposable
         try
         {
             var options = layout.Options;
+            _overlay.WatchInput();
             var tiers = (await ReadAsync(options)).Select(option => _tiers.Find(item, kinds, option)).ToList();
-            if (GameWindow.FindActive() == game)
+            if (_overlay.IsStillWanted() && GameWindow.FindActive() == game)
                 _overlay.ShowTiers(options, tiers);
         }
         catch (Win32Exception)
