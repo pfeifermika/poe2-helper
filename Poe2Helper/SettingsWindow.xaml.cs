@@ -30,7 +30,6 @@ internal sealed partial class SettingsWindow : Window
     private readonly AppUpdates _updates;
     private readonly List<HotkeyRow> _keys;
     private readonly HotkeyRow _checkRow;
-    private readonly OnOffSetting[] _checks;
     private HotkeyRow? _recording;
     private bool _isShowingLeagues;
     private ClaudeState? _claude;
@@ -45,7 +44,6 @@ internal sealed partial class SettingsWindow : Window
         _rates = rates;
         _buffs = buffs;
         _updates = updates;
-        _checks = [itemCheck, affixes, well, expedition];
         var hotkeyRows = hotkeys.Select(hotkey => new HotkeyRow(hotkey)).ToList();
         var buffRow = new HotkeyRow(buffs.Key);
         var rateRow = new HotkeyRow(rateKey, "Öffnen");
@@ -53,7 +51,13 @@ internal sealed partial class SettingsWindow : Window
         _keys = [rateRow, _checkRow, .. hotkeyRows, buffRow];
         RateKey.Content = rateRow;
         CheckKeyRow.Content = _checkRow;
-        ShowSwitches();
+        Switches.ItemsSource = new[]
+        {
+            new SwitchRow("Preise", itemCheck),
+            new SwitchRow("Affixe", affixes),
+            new SwitchRow("Well of Souls", well),
+            new SwitchRow("Expedition", expedition),
+        };
         Hotkeys.ItemsSource = hotkeyRows;
         BuffKey.Content = buffRow;
         BuffChoice.IsChecked = buffs.OnOff.IsOn;
@@ -91,25 +95,31 @@ internal sealed partial class SettingsWindow : Window
             ShowClaude();
             ClaudeChatChoice.IsEnabled = false;
             ClaudeChatChoice.IsChecked = _claude != ClaudeState.Missing && await ClaudeCode.IsRegisteredAsync();
-            ClaudeChatChoice.IsEnabled = true;
         }
         catch (Exception e) when (e is ClaudeException or IOException or Win32Exception or InvalidOperationException)
         {
-            _claude = ClaudeState.Missing;
-            ShowClaude();
+            // Eine Prüfung ohne Ergebnis sagt nichts, der letzte Stand bleibt
         }
         finally
         {
+            ClaudeChatChoice.IsEnabled = true;
             _isCheckingClaude = false;
         }
     }
 
     private void OnClaudeActionClick(object sender, RoutedEventArgs e)
     {
-        if (_claude == ClaudeState.Missing)
-            Process.Start(new ProcessStartInfo(ClaudeCode.InstallUrl) { UseShellExecute = true });
-        else
-            ClaudeCode.Login();
+        try
+        {
+            if (_claude == ClaudeState.Missing)
+                Process.Start(new ProcessStartInfo(ClaudeCode.InstallUrl) { UseShellExecute = true });
+            else
+                ClaudeCode.Login();
+        }
+        catch (Win32Exception)
+        {
+            // Windows konnte nichts öffnen, ein neuer Klick versucht es wieder
+        }
     }
 
     private async void OnClaudeChatClick(object sender, RoutedEventArgs e)
@@ -133,25 +143,13 @@ internal sealed partial class SettingsWindow : Window
             _settings.Change(() => _settings.ClaudeModel = option.Value);
     }
 
-    private void ShowSwitches()
-    {
-        var key = _checkRow.Setting.Combo.ToString();
-        Switches.ItemsSource = new[]
-        {
-            new SwitchRow("Item-Check", key, _checks[0]),
-            new SwitchRow("Affixe", key, _checks[1]),
-            new SwitchRow("Well of Souls", key, _checks[2]),
-            new SwitchRow("Expedition", key, _checks[3]),
-        };
-    }
-
     private void ShowLeagues()
     {
         _isShowingLeagues = true;
         var leagues = _rates.Catalog.Leagues;
         LeagueChoice.ItemsSource = leagues;
         LeagueChoice.SelectedItem = leagues.FirstOrDefault(league => league.Name == _rates.League);
-        LeagueChoice.IsEnabled = leagues.Count > 0;
+        LeagueRow.Visibility = leagues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _isShowingLeagues = false;
     }
 
@@ -252,8 +250,6 @@ internal sealed partial class SettingsWindow : Window
             return $"{combo} gehört schon zu {owner.Name}.";
         if (!row.Setting.TryChange(combo))
             return $"{combo} ist schon belegt.";
-        if (row == _checkRow)
-            ShowSwitches();
         return null;
     }
 
@@ -342,8 +338,8 @@ internal sealed partial class SettingsWindow : Window
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }
 
-// Ein Helfer mit fester Taste
-internal sealed record SwitchRow(string Name, string Key, OnOffSetting Setting)
+// Ein Helfer an der Taste zum Prüfen
+internal sealed record SwitchRow(string Name, OnOffSetting Setting)
 {
     public bool IsOn
     {

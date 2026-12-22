@@ -102,9 +102,6 @@
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
                     <Setter TargetName="Toggle" Property="BorderBrush" Value="{StaticResource TextBrush}" />
                 </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.5" />
-                </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
 
@@ -165,20 +162,11 @@
         <DataTemplate x:Key="SwitchRow">
             <Border Style="{StaticResource Row}">
                 <DockPanel>
-                    <CheckBox x:Name="Choice" DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource Switch}"
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}"
                               AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsOn}" />
-                    <Border x:Name="KeyArea" DockPanel.Dock="Right" Width="170" Height="36" CornerRadius="5" Background="#2D3236">
-                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
-                                   Text="{Binding Key}" Foreground="{StaticResource MutedBrush}" />
-                    </Border>
                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
-            <DataTemplate.Triggers>
-                <Trigger SourceName="Choice" Property="IsChecked" Value="False">
-                    <Setter TargetName="KeyArea" Property="Opacity" Value="0.4" />
-                </Trigger>
-            </DataTemplate.Triggers>
         </DataTemplate>
 
         <DataTemplate x:Key="KeyRow">
@@ -213,7 +201,7 @@
             <TextBlock Text="Kurse" Margin="0,0,0,8" Style="{StaticResource SectionTitle}" />
             <Border Style="{StaticResource Section}">
                 <StackPanel Style="{StaticResource SectionRows}">
-                    <Border Style="{StaticResource Row}">
+                    <Border x:Name="LeagueRow" Style="{StaticResource Row}">
                         <DockPanel>
                             <ComboBox x:Name="LeagueChoice" DockPanel.Dock="Right" Width="280" Height="36" FontSize="16"
                                       Template="{StaticResource LeagueBox}" ItemContainerStyle="{StaticResource LeagueItem}"
@@ -283,8 +271,8 @@
                         <Border Style="{StaticResource Row}">
                             <DockPanel>
                                 <CheckBox x:Name="ClaudeChatChoice" DockPanel.Dock="Right" Style="{StaticResource Switch}"
-                                          AutomationProperties.Name="Im Claude-Chat nutzen" Click="OnClaudeChatClick" />
-                                <TextBlock Text="Im Claude-Chat nutzen" VerticalAlignment="Center" />
+                                          AutomationProperties.Name="In Claude Code nutzen" Click="OnClaudeChatClick" />
+                                <TextBlock Text="In Claude Code nutzen" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
                         <Border Style="{StaticResource Row}">
