@@ -16,6 +16,8 @@ TARGET = Path(__file__).resolve().parent.parent / "Poe2Helper" / "WellOfSouls" /
 
 # So viel darf gegenüber der alten Datei höchstens fehlen
 MAX_LOSS = 0.1
+# Kleine Klassen fallen in der Summe nicht auf, deshalb zählt auch jeder Pool für sich
+MAX_POOL_LOSS = 0.5
 
 KINDS = ("Prefix", "Suffix")
 # Ausrüstung, Juwelen und Waystones. Flasks, Charms, Tablets und Relics haben eigene Domains.
@@ -144,6 +146,21 @@ def build():
     return {"Version": version, "Bases": names, "Uniques": list(UNIQUES), "Pools": pools}
 
 
+def lost_pools(new, old, count):
+    """Pools, von denen zu viel fehlt. count nennt die Zahlen, die je Pool verglichen werden."""
+    lost = []
+    for name, pool in old["Pools"].items():
+        bases = [base for base, other in old["Bases"].items() if other == name]
+        # Uniques stehen nicht bei den Basen
+        names = {new["Bases"][base] for base in bases if base in new["Bases"]} if bases else {name}
+        before = count(pool)
+        found = [count(new["Pools"][other]) for other in names if other in new["Pools"]] or [[0] * len(before)]
+        after = [max(numbers) for numbers in zip(*found)]
+        if any(now < number * (1 - MAX_POOL_LOSS) for now, number in zip(after, before)):
+            lost.append(name)
+    return lost
+
+
 def check(new, old):
     def count(catalog):
         return {"Basen": len(catalog["Bases"]), "Mods": sum(map(len, catalog["Pools"].values()))}
@@ -153,6 +170,8 @@ def check(new, old):
     for name, number in before.items():
         if after[name] < number * (1 - MAX_LOSS):
             sys.exit(f"Zu wenige {name}. Nach Prüfung mit --force schreiben.")
+    if lost := lost_pools(new, old, lambda pool: [len(pool)]):
+        sys.exit(f"Zu viel fehlt bei {', '.join(lost)}. Nach Prüfung mit --force schreiben.")
 
 
 def main():

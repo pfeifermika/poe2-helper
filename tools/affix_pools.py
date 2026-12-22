@@ -14,7 +14,7 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-from well_mods import BREACH_ITEMS, BREACH_TAG, MAX_LOSS, can_spawn, load, read_text
+from well_mods import BREACH_ITEMS, BREACH_TAG, MAX_LOSS, can_spawn, load, lost_pools, read_text
 
 WEIGHTS_URL = "https://poe2db.tw/us/"
 # Verlangt die Lizenz
@@ -197,11 +197,15 @@ def build():
     return {"Version": version, "Credit": CREDIT, "Bases": names, "Pools": pools}
 
 
+def count_pool(pool):
+    tiers = [tier for mod in pool["Mods"] for tier in mod["Tiers"]]
+    return [len(tiers), sum(tier["Weight"] is not None for tier in tiers), len(pool["Specials"])]
+
+
 def check(new, old):
     def count(catalog):
-        tiers = [tier for pool in catalog["Pools"].values() for mod in pool["Mods"] for tier in mod["Tiers"]]
-        return {"Basen": len(catalog["Bases"]), "Tiers": len(tiers), "Gewichte": sum(tier["Weight"] is not None for tier in tiers),
-                "Besondere": sum(len(pool["Specials"]) for pool in catalog["Pools"].values())}
+        tiers, weights, specials = map(sum, zip(*map(count_pool, catalog["Pools"].values())))
+        return {"Basen": len(catalog["Bases"]), "Tiers": tiers, "Gewichte": weights, "Besondere": specials}
 
     after = count(new)
     print(f"{new['Version']}: {after}")
@@ -211,6 +215,8 @@ def check(new, old):
         for name, number in before.items():
             if after[name] < number * (1 - MAX_LOSS):
                 sys.exit(f"Zu wenige {name}. Nach Prüfung mit --force schreiben.")
+        if lost := lost_pools(new, old, count_pool):
+            sys.exit(f"Zu viel fehlt bei {', '.join(lost)}. Nach Prüfung mit --force schreiben.")
 
 
 def main():
