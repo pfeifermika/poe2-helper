@@ -16,6 +16,8 @@ internal sealed class CheckKey : IKeySetting, IDisposable
     private const int CopyWaitMs = 200;
     // Später kopierter Text gehört nicht mehr zum Tastendruck
     private const int LateCopyMs = 1000;
+    // Hing die App kurz, kommt der Text vor der Taste an
+    private const int LateKeyMs = 50;
     // Windows trägt den Text erst kurz nach der Zwischenablage in den Verlauf ein
     private const int HistoryWaitMs = 500;
     private const int NewestEntries = 3;
@@ -40,6 +42,8 @@ internal sealed class CheckKey : IKeySetting, IDisposable
     public OnOffSetting? OnOff => null;
 
     private bool IsGameCopy => Combo == GameCopy;
+
+    private bool IsPressed => DateTime.UtcNow - _pressedAt < TimeSpan.FromMilliseconds(LateCopyMs);
 
     // Text eines Items, null wenn nach dem Tastendruck keins kopiert wurde (Runeshape-Fenster)
     public event Action<string?>? Copied;
@@ -99,7 +103,8 @@ internal sealed class CheckKey : IKeySetting, IDisposable
 
     private void OnKey(Keys key)
     {
-        if (key == Keys.C && _keyboard.IsDown(Keys.ControlKey))
+        // Exiled Exchange schickt bei seiner Taste selbst Strg+C
+        if (key == Keys.C && !_keyboard.IsSent && _keyboard.IsDown(Keys.ControlKey))
             WaitForCopy();
     }
 
@@ -135,11 +140,12 @@ internal sealed class CheckKey : IKeySetting, IDisposable
         return _isScreenUsed = true;
     }
 
-    private void OnText(string text)
+    private async void OnText(string text)
     {
-        var isPressed = DateTime.UtcNow - _pressedAt < TimeSpan.FromMilliseconds(LateCopyMs);
-        // Mit eigener Taste ist alles andere ein gewolltes Kopieren
-        if (!IsGameCopy && !isPressed)
+        if (IsGameCopy && !IsPressed)
+            await Task.Delay(LateKeyMs);
+        // Alles andere hat der Nutzer für sich oder ein anderes Programm kopiert
+        if (!IsPressed || !_isActive)
             return;
 
         if (text.StartsWith(ItemStart, StringComparison.Ordinal))

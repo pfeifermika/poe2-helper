@@ -44,6 +44,9 @@ internal sealed class RawKeyboard : NativeWindow, IDisposable
 
     public bool IsDown(Keys key) => _down.Contains(key);
 
+    // Ob die gerade gemeldete Taste von einem Programm kommt statt von einer Tastatur
+    public bool IsSent { get; private set; }
+
     private void Listen(bool isActive)
     {
         var keyboard = new RawInputDevice
@@ -71,6 +74,7 @@ internal sealed class RawKeyboard : NativeWindow, IDisposable
         if (length == uint.MaxValue || input.Header.Type != RIM_TYPEKEYBOARD)
             return;
 
+        IsSent = input.Header.Device == IntPtr.Zero;
         var key = (Keys)input.Key;
         if ((input.Flags & RI_KEY_BREAK) != 0)
             _down.Remove(key);
