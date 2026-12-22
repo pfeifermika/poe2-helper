@@ -30,7 +30,8 @@ internal static class OrbComparison
     // Chance auf ein weiteres Ziel mit demselben Orb, gemittelt über die Ziele, die zuerst gekommen sein können
     public static double? ChanceAfterHit(AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlySet<string> goals)
     {
-        if (choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
+        // Transmutation geht nur einmal
+        if (item.IsNormal || choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
             return null;
         double sum = 0;
         foreach (var hit in hits)
@@ -73,7 +74,7 @@ internal static class OrbComparison
 
         bool Fits(bool isMagic) => AffixKind.All.All(kind => affixes.Count(affix => affix.Kind == kind) <= item.SlotsFor(kind, isMagic));
         var isMagic = item.IsMagic && Fits(true);
-        return Fits(isMagic) ? (item with { Affixes = affixes, IsMagic = isMagic }, null) : (item, "So viele Mods passen nicht auf das Item.");
+        return Fits(isMagic) ? (item with { Affixes = affixes, IsMagic = isMagic, IsNormal = item.IsNormal && affixes.Count == 0 }, null) : (item, "So viele Mods passen nicht auf das Item.");
     }
 
     public static bool Matches(string kind, string name, string wanted) =>

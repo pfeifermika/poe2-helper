@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Poe2Helper.Assistant;
 
-// Ein geprüftes Rare oder Magic mit den Wünschen dazu, damit Claude es lesen kann.
+// Ein geprüftes Item mit den Wünschen dazu, damit Claude es lesen kann.
 // Goals steht nur im festen Stand einer Frage, sonst gelten die Sterne aus den Einstellungen.
 internal sealed record LastItem(
     string Text, DateTimeOffset CopiedAt, IReadOnlyList<string>? Unwanted = null, IReadOnlyList<string>? Goals = null)

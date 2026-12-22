@@ -23,10 +23,11 @@ internal sealed record ItemAffix(
     public bool IsBlood => Source == SpecialMod.BloodSource;
 }
 
-// Ein kopiertes Rare oder Magic mit seinen Affixen
+// Ein kopiertes Item mit seinen Affixen.
+// Ein normales zählt als Magic ohne Mods, denn dazu macht es der erste Orb.
 internal sealed partial record AffixItem(
     string Name, string Base, bool IsMagic, int Level, string? Lock, AffixPool Pool,
-    IReadOnlyList<ItemAffix> Affixes, IReadOnlyDictionary<string, int> ExtraSlots)
+    IReadOnlyList<ItemAffix> Affixes, IReadOnlyDictionary<string, int> ExtraSlots, bool IsNormal = false)
 {
     private const int JewelSlots = 2;
     private const int RareSlots = 3;
@@ -46,7 +47,7 @@ internal sealed partial record AffixItem(
 
     public static AffixItem? Parse(string text, AffixCatalog catalog)
     {
-        if (Item.Parse(text) is not { Rarity: "Rare" or "Magic", Identified: true } item
+        if (Item.Parse(text) is not { Rarity: "Rare" or "Magic" or "Normal", Identified: true } item
             || LevelPattern().Match(text) is not { Success: true } level)
             return null;
 
@@ -63,7 +64,8 @@ internal sealed partial record AffixItem(
             : lines.Contains("Mirrored") ? "Gespiegelt. Orbs gehen nicht mehr."
             : null;
         return new AffixItem(
-            item.Name, name, item.Rarity == "Magic", int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots);
+            item.Name, name, item.Rarity != "Rare", int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots,
+            item.Rarity == "Normal");
     }
 
     // Bei Magics steht die Basis mitten im Namen: "Serene Sapphire Ring of Bliss"

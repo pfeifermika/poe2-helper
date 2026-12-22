@@ -13,7 +13,7 @@ internal static class AssistantServer
     public const string Argument = "--mcp";
 
     private const string Instructions = """
-        Daten aus PoE2 Helper für Path of Exile 2: das zuletzt im Spiel geprüfte Rare oder Magic,
+        Daten aus PoE2 Helper für Path of Exile 2: das zuletzt im Spiel geprüfte normale Item, Magic oder Rare,
         die Mods mit Stern als Ziel, mögliche Mods mit Chancen je Orb, Omen und Essenz,
         Preise aus dem Currency Exchange und Crafting-Regeln. Alles nur lesend.
         """;

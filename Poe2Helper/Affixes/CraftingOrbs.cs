@@ -20,6 +20,13 @@ internal static class CraftingOrbs
     private static readonly CraftingOrb Annulment =
         new("Annulment", OrbEffect.Remove, [new("", "Orb of Annulment")], OmensOf("Annulment"));
 
+    private static readonly CraftingOrb Transmutation = new("Transmutation", OrbEffect.Add,
+    [
+        new("Normal", "Orb of Transmutation"),
+        new("Greater", "Greater Orb of Transmutation", 44),
+        new("Perfect", "Perfect Orb of Transmutation", 70),
+    ], []);
+
     private static readonly CraftingOrb Augmentation = new("Augmentation", OrbEffect.Add,
     [
         new("Normal", "Orb of Augmentation"),
@@ -36,6 +43,8 @@ internal static class CraftingOrbs
 
     public static IReadOnlyList<CraftingOrb> For(AffixItem item)
     {
+        if (item.IsNormal)
+            return [Transmutation];
         List<CraftingOrb> orbs = item.IsMagic ? [Augmentation, Regal, Annulment] : [Exalted, Chaos, Annulment, BoneFor(item.Pool.Class)];
         if (EssencesFor(item).Count > 0)
             orbs.Add(new CraftingOrb("Essence", OrbEffect.Essence, [], item.IsMagic ? [] : OmensOf("Crystallisation")));
@@ -92,7 +101,7 @@ internal static class CraftingOrbs
 
     // Auf Magics nur die Greater, die kleineren bringen denselben Mod schlechter
     public static IReadOnlyList<SpecialMod> EssencesFor(AffixItem item) => item.Pool.Specials
-        .Where(mod => mod.IsEssence && mod.OnRare != item.IsMagic)
+        .Where(mod => !item.IsNormal && mod.IsEssence && mod.OnRare != item.IsMagic)
         .Where(mod => item.IsMagic ? mod.Source.StartsWith("Greater ", StringComparison.Ordinal) : !mod.Groups.Contains(AbyssGroup))
         .ToList();
 

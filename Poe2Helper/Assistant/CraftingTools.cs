@@ -21,7 +21,7 @@ internal sealed class CraftingTools(CraftingData data)
     private const string LevelHelp = "Item level for baseItem";
     private const string MagicHelp = "With baseItem: true for a Magic, false for a Rare";
     private const int HighestModLevel = 82;
-    private const string NoItem = "Kein Item da. Im Spiel mit der Taste zum Prüfen ein Rare oder Magic kopieren.";
+    private const string NoItem = "Kein Item da. Im Spiel mit der Taste zum Prüfen ein normales Item, Magic oder Rare kopieren.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -31,7 +31,7 @@ internal sealed class CraftingTools(CraftingData data)
 
     [McpServerTool(Name = "current_item", ReadOnly = true)]
     [Description("""
-        The Rare or Magic item the player last checked in the game, with its mods and tiers, free slots,
+        The Normal, Magic or Rare item the player last checked in the game, with its mods and tiers, free slots,
         the player's goal mods (starred in the app), mods the player gives up (isUnwanted) and every orb, omen and essence that works on it.
         Call this first.
         """)]
@@ -48,7 +48,7 @@ internal sealed class CraftingTools(CraftingData data)
             item.Name,
             item.Base,
             itemClass = item.Pool.Class,
-            rarity = item.IsMagic ? "Magic" : "Rare",
+            rarity = item.IsNormal ? "Normal" : item.IsMagic ? "Magic" : "Rare",
             itemLevel = item.Level,
             locked = item.Lock,
             prefixes = AffixesOf(item, AffixKind.Prefix, goal, unwanted),

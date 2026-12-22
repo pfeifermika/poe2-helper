@@ -3,7 +3,7 @@ using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Affixes;
 
-// Zeigt nach Strg+C auf einem Rare oder Magic, welche Affixe mit welchem Orb noch kommen können.
+// Zeigt nach Strg+C auf einem normalen Item, Magic oder Rare, welche Affixe mit welchem Orb noch kommen können.
 internal sealed class AffixCheck : IDisposable
 {
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
