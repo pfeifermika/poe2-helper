@@ -7,7 +7,10 @@ namespace Poe2Helper.Assistant;
 
 internal enum ClaudeState { Missing, LoggedOut, Ready }
 
-internal sealed class ClaudeException(string message) : Exception(message);
+internal sealed class ClaudeException(string message, bool needsLogin = false) : Exception(message)
+{
+    public bool NeedsLogin => needsLogin;
+}
 
 // Das installierte Claude Code des Nutzers, mit seiner eigenen Anmeldung
 internal static class ClaudeCode
@@ -67,6 +70,8 @@ internal static class ClaudeCode
             start.ArgumentList.Add(argument);
         // Die CLAUDE.md des Nutzers hat mit dem Crafting nichts zu tun
         start.Environment["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1";
+        // Ohne Internet kommt der Fehler so nach einer halben Minute statt nach drei
+        start.Environment["CLAUDE_CODE_MAX_RETRIES"] = "6";
         return Process.Start(start)!;
     }
 

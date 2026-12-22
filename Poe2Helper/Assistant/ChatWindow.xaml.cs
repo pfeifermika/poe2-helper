@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -62,6 +64,7 @@ internal sealed partial class ChatWindow : SideWindow
     {
         public ItemNotes Notes { get; } = notes;
         public StackPanel Panel { get; } = new() { Margin = new Thickness(16, 8, 12, 16) };
+        public List<Button> Retries { get; } = [];
         public ClaudeSession? Session { get; set; }
         public CancellationTokenSource? Running { get; set; }
         public bool IsUnread { get; set; }
@@ -82,6 +85,7 @@ internal sealed partial class ChatWindow : SideWindow
         _prices = prices;
         _settings = settings;
         _saveTalks = saveTalks;
+        ClaudeSession.DeleteLeftovers();
         Show(_talk);
     }
 
@@ -157,6 +161,9 @@ internal sealed partial class ChatWindow : SideWindow
             _talk.IsUnread = false;
         NewButton.Visibility = _talk.Panel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PlanButton.IsEnabled = IdeasButton.IsEnabled = _talk.Running is null;
+        // Hidden statt Collapsed, damit nichts verrutscht
+        foreach (var button in _talk.Retries.Append(SendButton))
+            button.Visibility = _talk.Running is null ? Visibility.Visible : Visibility.Hidden;
         TalkChanged?.Invoke();
     }
 
@@ -258,7 +265,7 @@ internal sealed partial class ChatWindow : SideWindow
             {
                 notes.Talk.Remove(entry);
                 work.Remove();
-                ShowProblem(talk.Panel, asked, label, question, state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.",
+                ShowProblem(talk, asked, label, question, state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.",
                     state == ClaudeState.LoggedOut);
                 return;
             }
@@ -283,7 +290,13 @@ internal sealed partial class ChatWindow : SideWindow
         {
             notes.Talk.Remove(entry);
             work.Remove();
-            ShowProblem(talk.Panel, asked, label, question, exception.Message, false);
+            var message = exception switch
+            {
+                ClaudeException => exception.Message,
+                Win32Exception => "Claude Code lässt sich nicht starten.",
+                _ => "Die Verbindung zu Claude Code ist abgebrochen.",
+            };
+            ShowProblem(talk, asked, label, question, message, exception is ClaudeException { NeedsLogin: true });
         }
         finally
         {
@@ -331,11 +344,11 @@ internal sealed partial class ChatWindow : SideWindow
             total.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             total.ColumnDefinitions.Add(new ColumnDefinition());
             total.Children.Add(new TextBlock { Text = "Zusammen etwa", Foreground = (Brush)FindResource("MutedBrush") });
-            var value = new InlineNumber(answer.Total, 16, 16)
-            {
-                TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(12, 0, 0, 0),
-            };
+            var value = CreatePrice(answer.Total, 16);
+            value.TextWrapping = TextWrapping.Wrap;
+            value.TextAlignment = TextAlignment.Right;
+            value.VerticalAlignment = VerticalAlignment.Top;
+            value.Margin = new Thickness(12, 0, 0, 0);
             Grid.SetColumn(value, 1);
             total.Children.Add(value);
             plan.Children.Add(new Border
@@ -375,7 +388,7 @@ internal sealed partial class ChatWindow : SideWindow
         if (!string.IsNullOrWhiteSpace(step.Detail))
             text.Children.Add(new TextBlock { Text = step.Detail, FontSize = 14, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
         if (step.MarkedMod is null && step.Risk is > 0 and var risk)
-            text.Children.Add(new TextBlock { Text = $"{Math.Round(risk)} % trifft einen guten Mod", FontSize = 14, Foreground = (Brush)FindResource("RiskBrush"), TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = $"Zu {Percent(risk)} geht ein guter Mod verloren", FontSize = 14, Foreground = (Brush)FindResource("RiskBrush"), TextWrapping = TextWrapping.Wrap });
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
@@ -384,27 +397,60 @@ internal sealed partial class ChatWindow : SideWindow
         {
             numbers.Children.Add(new TextBlock
             {
-                Text = $"{(chance >= 10 ? Math.Round(chance) : Math.Round(chance, 1))} %", FontSize = 21,
+                Text = Percent(chance), FontSize = 21,
                 FontFamily = (FontFamily)FindResource("NumberFont"), HorizontalAlignment = HorizontalAlignment.Right,
             });
         }
         if (!string.IsNullOrWhiteSpace(step.Cost))
         {
-            numbers.Children.Add(new TextBlock
-            {
-                Text = step.Cost, FontSize = 14, Foreground = (Brush)FindResource("MutedBrush"),
-                FontFamily = (FontFamily)FindResource("NumberFont"), HorizontalAlignment = HorizontalAlignment.Right,
-            });
+            var cost = CreatePrice(step.Cost, 14);
+            cost.Foreground = (Brush)FindResource("MutedBrush");
+            cost.HorizontalAlignment = HorizontalAlignment.Right;
+            numbers.Children.Add(cost);
         }
         Grid.SetColumn(numbers, 2);
         grid.Children.Add(numbers);
 
         var button = new RadioButton { Content = grid, GroupName = group, Style = (Style)FindResource("StepButton"), IsEnabled = step.Orb is not null };
-        button.Checked += (_, _) => StepChosen?.Invoke(step);
+        button.Click += (_, _) => StepChosen?.Invoke(step);
         return button;
     }
 
-    private void ShowProblem(StackPanel messages, UIElement asked, string label, string question, string message, bool needsLogin)
+    // Claude schreibt Preise als Text. Einheiten werden zu Icons, alles andere bleibt stehen.
+    private InlineNumber CreatePrice(string text, double size)
+    {
+        var price = new InlineNumber("", size, size);
+        var start = 0;
+        foreach (Match match in UnitPattern().Matches(text))
+        {
+            var unit = $"{match.Groups["unit"].Value} Orb";
+            if (_icons.Get(_prices.FindImage(unit)) is not { } source)
+                continue;
+            AddText(match.Index);
+            var icon = new Image { Width = size + 4, Height = size + 4, Source = source, ToolTip = unit, Margin = new Thickness(4, 0, 0, 0) };
+            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+            price.Inlines.Add(new InlineUIContainer(icon) { BaselineAlignment = BaselineAlignment.Center });
+            start = match.Index + match.Length;
+        }
+        AddText(text.Length);
+        return price;
+
+        void AddText(int end) =>
+            price.Inlines.Add(new Run(text[start..end]) { FontFamily = (FontFamily)FindResource("NumberFont"), FontSize = size });
+    }
+
+    [GeneratedRegex(@"(?<=\d)\s*(?<unit>Divine|Chaos|Exalted)( Orbs?)?\b")]
+    private static partial Regex UnitPattern();
+
+    // Wie im Affix-Fenster
+    private static string Percent(double chance) => chance switch
+    {
+        >= 9.95 => $"{Math.Round(chance)} %",
+        >= 0.1 => $"{chance.ToString("0.0", NumberText.German)} %",
+        _ => "<0,1 %",
+    };
+
+    private void ShowProblem(Talk talk, UIElement asked, string label, string question, string message, bool needsLogin)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         panel.Children.Add(CreateText(message, "ErrorBrush"));
@@ -415,14 +461,16 @@ internal sealed partial class ChatWindow : SideWindow
             login.Margin = new Thickness(0, 0, 8, 0);
             buttons.Children.Add(login);
         }
-        buttons.Children.Add(CreateButton("Erneut versuchen", () =>
+        var retry = CreateButton("Erneut versuchen", () =>
         {
-            messages.Children.Remove(panel);
-            messages.Children.Remove(asked);
+            talk.Panel.Children.Remove(panel);
+            talk.Panel.Children.Remove(asked);
             Ask(label, question);
-        }));
+        });
+        talk.Retries.Add(retry);
+        buttons.Children.Add(retry);
         panel.Children.Add(buttons);
-        messages.Children.Add(panel);
+        talk.Panel.Children.Add(panel);
     }
 
     private Border CreateQuestion(string text) => new()

@@ -8,10 +8,13 @@ namespace Poe2Helper.Assistant;
 // Ein Claude Code, das zwischen den Fragen weiterläuft. Nach Abbruch oder Absturz startet es neu und nimmt das Gespräch mit.
 internal sealed class ClaudeSession(string instructions, string schema, string? sessionId = null) : IDisposable
 {
+    private const string FolderPrefix = "poe2helper-";
+    private const string NoAnswer = "Claude hat keine lesbare Antwort geliefert.";
+    private const string Overloaded = "Claude ist gerade überlastet. Versuch es gleich nochmal.";
     private static readonly TimeSpan AskTimeout = TimeSpan.FromMinutes(4);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "poe2helper-" + Guid.NewGuid().ToString("N"));
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), FolderPrefix + Guid.NewGuid().ToString("N"));
     private Process? _process;
     private string? _model;
     private string? _sessionId = sessionId;
@@ -34,6 +37,7 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
             var message = new { type = "user", message = new { role = "user", content = question } };
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message).AsMemory(), limit.Token);
             await process.StandardInput.FlushAsync(limit.Token);
+            string? problem = null;
             while (await process.StandardOutput.ReadLineAsync(limit.Token) is { } line)
             {
                 using var answer = Read(line);
@@ -43,6 +47,7 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
                 var type = Text(root, "type");
                 if (type == "assistant" && root.TryGetProperty("message", out var content) && content.TryGetProperty("content", out var parts))
                 {
+                    problem = Text(root, "error");
                     foreach (var part in parts.EnumerateArray().Where(part => Text(part, "type") == "tool_use"))
                         onTool(Text(part, "name") ?? "", part.TryGetProperty("input", out var input) ? input.Clone() : default);
                 }
@@ -57,13 +62,17 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
                     }
                     _sessionId = Text(root, "session_id") ?? _sessionId;
                     var isError = root.TryGetProperty("is_error", out var error) && error.ValueKind == JsonValueKind.True;
-                    if (isError || !root.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object)
-                        throw new ClaudeException(Text(root, "result") is { Length: > 0 } text ? text : "Claude Code hat keine Antwort geliefert.");
-                    return output.Deserialize<T>(Json) ?? throw new ClaudeException("Die Antwort von Claude Code passt nicht.");
+                    if (isError)
+                    {
+                        var hasReached = root.TryGetProperty("api_error_status", out var status) && status.ValueKind == JsonValueKind.Number;
+                        throw Explain(problem, Text(root, "result"), hasReached);
+                    }
+                    if (!root.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object)
+                        throw new ClaudeException(Text(root, "result") is { Length: > 0 } text ? text : NoAnswer);
+                    return output.Deserialize<T>(Json) ?? throw new ClaudeException(NoAnswer);
                 }
             }
-            Stop();
-            throw new ClaudeException(_errors.Trim() is { Length: > 0 } errors ? errors : "Claude Code wurde beendet.");
+            throw End();
         }
         catch (OperationCanceledException)
         {
@@ -74,9 +83,34 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
         }
         catch (IOException)
         {
+            throw End();
+        }
+        catch (ClaudeException e) when (e.NeedsLogin)
+        {
+            // Damit die nächste Frage die neue Anmeldung nimmt
             Stop();
             throw;
         }
+    }
+
+    // Der Text von Claude Code bleibt dabei, wo er mehr sagt, z. B. wann ein Limit endet
+    private static ClaudeException Explain(string? problem, string? text, bool hasReached) => problem switch
+    {
+        "authentication_failed" => new("Claude Code ist nicht mehr angemeldet.", true),
+        "model_not_found" => new("Dieses Modell ist für dich nicht verfügbar. Wähl in den Einstellungen ein anderes."),
+        "server_error" when !hasReached => new("Keine Verbindung zu Claude. Prüf dein Internet."),
+        "server_error" => new(Overloaded),
+        "rate_limit" when text?.Contains("not your usage limit") == true => new(Overloaded),
+        "rate_limit" => new($"Dein Claude-Limit ist erreicht.\n{text?.Replace(" · ", ", ")}"),
+        _ => new(string.IsNullOrWhiteSpace(text) ? NoAnswer : $"Claude Code meldet einen Fehler:\n{text}"),
+    };
+
+    private ClaudeException End()
+    {
+        Stop();
+        if (_errors.Contains("unknown option"))
+            return new ClaudeException("Claude Code ist zu alt. Gib in einem Terminal „claude update“ ein.");
+        return new ClaudeException($"Claude Code wurde unerwartet beendet.\n{_errors.Trim().Split('\n')[^1]}".Trim());
     }
 
     private string ItemFile => Path.Combine(_folder, "item.json");
@@ -127,21 +161,41 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
     // Das Gespräch bleibt, die nächste Frage startet Claude Code neu
     public void Stop()
     {
-        if (_process is not { } process)
+        if (_process is { } process)
+        {
+            _process = null;
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(true);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            process.Dispose();
+        }
+        Delete(_folder);
+    }
+
+    // Reste einer abgestürzten App. Erst nach einem Tag, falls doch noch eine andere läuft.
+    public static void DeleteLeftovers()
+    {
+        if (!Directory.Exists(Path.GetTempPath()))
             return;
-        _process = null;
+        foreach (var folder in Directory.GetDirectories(Path.GetTempPath(), FolderPrefix + "*"))
+        {
+            if (Guid.TryParseExact(Path.GetFileName(folder)[FolderPrefix.Length..], "N", out _)
+                && Directory.GetLastWriteTimeUtc(folder) < DateTime.UtcNow.AddDays(-1))
+                Delete(folder);
+        }
+    }
+
+    private static void Delete(string folder)
+    {
         try
         {
-            if (!process.HasExited)
-                process.Kill(true);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        process.Dispose();
-        try
-        {
-            Directory.Delete(_folder, true);
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
