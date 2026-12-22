@@ -103,8 +103,9 @@ internal sealed class CheckKey : IKeySetting, IDisposable
 
     private void OnKey(Keys key)
     {
-        // Exiled Exchange schickt bei seiner Taste selbst Strg+C
-        if (key == Keys.C && !_keyboard.IsSent && _keyboard.IsDown(Keys.ControlKey))
+        // Exiled Exchange schickt bei seiner Taste selbst Strg+C.
+        // Wer Strg schon vor dem Wechsel ins Spiel hält, den kennt _keyboard nicht.
+        if (key == Keys.C && !_keyboard.IsSent && (_keyboard.IsDown(Keys.ControlKey) || KeyState.IsDown(Keys.ControlKey)))
             WaitForCopy();
     }
 
