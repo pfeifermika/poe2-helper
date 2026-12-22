@@ -14,6 +14,7 @@ internal sealed partial class ExpeditionCheck : IDisposable
     private readonly TextScanner _scanner = new();
     private readonly RewardOverlay _overlay = new();
     private readonly ResultPopup _note = new();
+    private readonly CheckKey _key;
     private bool _isScanning;
 
     public OnOffSetting OnOff { get; }
@@ -21,6 +22,7 @@ internal sealed partial class ExpeditionCheck : IDisposable
     public ExpeditionCheck(PriceCheck prices, AppSettings settings, CheckKey key)
     {
         _prices = prices;
+        _key = key;
         OnOff = new OnOffSetting(settings.IsExpeditionOn, isOn => settings.Change(() => settings.IsExpeditionOn = isOn));
         key.Use(OnOff);
         key.Copied += text =>
@@ -46,10 +48,13 @@ internal sealed partial class ExpeditionCheck : IDisposable
                 return;
             }
 
+            if (!_key.TryUseScreen())
+                return;
+
             // Eigene Preise und Fenster dürfen nicht mit aufs Bild
             var area = PanelArea(game);
             var covering = SideWindow.HideOver(area);
-            List<RewardRow> rows;
+            Task<IReadOnlyList<IReadOnlyList<TextWord>>> reading;
             try
             {
                 if (_overlay.Visible || _note.Visible || covering.Count > 0)
@@ -58,15 +63,16 @@ internal sealed partial class ExpeditionCheck : IDisposable
                     _note.HidePopup();
                     await Task.Delay(HideMs);
                 }
-                rows = FindRows(await _scanner.ReadAsync(area), game.Height);
+                // Das Bild entsteht sofort beim Aufruf, zum Lesen dürfen die Fenster wieder da sein
+                reading = _scanner.ReadAsync(area);
             }
             finally
             {
-                foreach (var window in covering)
-                    window.Show();
+                SideWindow.ShowAgain(covering);
             }
+            var rows = FindRows(await reading, game.Height);
             // Ohne Meldung, denn auch ein Strg+C neben ein Item landet hier
-            if (rows.Count > 0)
+            if (rows.Count > 0 && GameWindow.FindActive() == game)
                 _overlay.ShowRewards(rows);
         }
         catch (Win32Exception)

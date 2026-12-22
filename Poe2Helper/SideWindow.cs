@@ -50,13 +50,22 @@ internal abstract class SideWindow : Window
 
     protected SideWindow() => All.Add(this);
 
-    // Damit ein Bild vom Spiel nichts von der App enthält. Die Fenster danach wieder mit Show zeigen.
+    // Damit ein Bild vom Spiel nichts von der App enthält. Die Fenster danach wieder mit ShowAgain zeigen.
     public static List<SideWindow> HideOver(System.Drawing.Rectangle area)
     {
         var covering = All.Where(window => window.IsVisible && window.ScreenArea().IntersectsWith(area)).ToList();
         foreach (var window in covering)
             window.Hide();
         return covering;
+    }
+
+    // Ist das Spiel nicht mehr vorne, kommen sie erst mit ihm zurück
+    public static void ShowAgain(List<SideWindow> covering)
+    {
+        if (GameWindow.FindActive() is null)
+            return;
+        foreach (var window in covering)
+            window.Show();
     }
 
     public static List<System.Drawing.Rectangle> AreasOver(System.Drawing.Rectangle area) => All

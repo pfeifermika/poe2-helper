@@ -30,8 +30,9 @@ internal sealed class CheckKey : IKeySetting, IDisposable
     private bool _isActive;
     private bool _isListening;
     private DateTime _pressedAt = DateTime.MinValue;
+    private int _press;
     private bool _hasItem;
-    private object? _previous;
+    private bool _isScreenUsed;
 
     public string Name => "Item prüfen";
     public KeyCombo Combo { get; private set; }
@@ -106,14 +107,7 @@ internal sealed class CheckKey : IKeySetting, IDisposable
     {
         if (!_isActive || GameWindow.FindActive() is null)
             return;
-        try
-        {
-            _previous = ClipboardContent.Read();
-        }
-        catch (ExternalException)
-        {
-            _previous = null;
-        }
+        ClipboardContent.TrySave();
         // Ein losgelassenes Strg gilt bis zum nächsten echten Druck als oben, auch wenn der Finger noch drauf ist
         if (KeyCatcher.HeldModifiers() == ModifierKeys.Control)
             new KeySequence(keepHeld: true).Tap(Keys.C).Send();
@@ -124,11 +118,21 @@ internal sealed class CheckKey : IKeySetting, IDisposable
 
     private async void WaitForCopy()
     {
+        var press = ++_press;
         _pressedAt = DateTime.UtcNow;
         _hasItem = false;
+        _isScreenUsed = false;
         await Task.Delay(CopyWaitMs);
-        if (!_hasItem && _isActive)
+        if (press == _press && !_hasItem && _isActive)
             Copied?.Invoke(null);
+    }
+
+    // GGG erlaubt nur einen Blick auf den Bildschirm pro Tastendruck, auch wenn das Item erst verspätet kommt
+    public bool TryUseScreen()
+    {
+        if (_isScreenUsed)
+            return false;
+        return _isScreenUsed = true;
     }
 
     private void OnText(string text)
@@ -147,23 +151,22 @@ internal sealed class CheckKey : IKeySetting, IDisposable
         if (!IsGameCopy)
         {
             _pressedAt = DateTime.MinValue;
-            CleanUp(text, _previous);
+            ClipboardContent.MarkTemporary(text);
+            CleanUp(text);
         }
         // Bei Strg+C bleiben Items im Verlauf, Currency und Co. nicht
         else if (text.StartsWith(ItemStart, StringComparison.Ordinal) && text.Contains("\nStack Size:", StringComparison.Ordinal))
         {
-            CleanUp(text, null);
+            CleanUp(text);
         }
     }
 
-    private static async void CleanUp(string text, object? previous)
+    private static async void CleanUp(string text)
     {
         try
         {
             await Task.Delay(HistoryWaitMs);
-            // Inzwischen kann schon etwas Neues kopiert sein
-            if (previous is not null && System.Windows.Forms.Clipboard.GetText() == text)
-                ClipboardContent.Set(previous);
+            ClipboardContent.Restore(text);
 
             var history = await History.GetHistoryItemsAsync();
             if (history.Status != ClipboardHistoryItemsResultStatus.Success)

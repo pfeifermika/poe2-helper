@@ -11,11 +11,11 @@ internal static class Chat
 
     public static async Task SendAsync(string command)
     {
-        object? previous;
+        if (!ClipboardContent.TrySave())
+            return;
         try
         {
-            previous = ClipboardContent.Read();
-            ClipboardContent.Set(command);
+            ClipboardContent.SetTemporary(command);
         }
         catch (ExternalException)
         {
@@ -27,9 +27,7 @@ internal static class Chat
 
         try
         {
-            // Inzwischen kann schon etwas Neues kopiert sein
-            if (previous is not null && Clipboard.GetText() == command)
-                ClipboardContent.Set(previous);
+            ClipboardContent.Restore(command);
         }
         catch (ExternalException)
         {

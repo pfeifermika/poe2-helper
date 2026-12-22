@@ -17,12 +17,14 @@ internal sealed partial class WellCheck : IDisposable
     private readonly TextScanner _scanner = new();
     private readonly TierOverlay _overlay = new();
     private readonly ResultPopup _note = new();
+    private readonly CheckKey _key;
     private bool _isScanning;
 
     public OnOffSetting OnOff { get; }
 
     public WellCheck(AppSettings settings, CheckKey key)
     {
+        _key = key;
         _tiers = new ModTiers(_mods);
         OnOff = new OnOffSetting(settings.IsWellOn, isOn => settings.Change(() => settings.IsWellOn = isOn));
         key.Use(OnOff);
@@ -46,13 +48,16 @@ internal sealed partial class WellCheck : IDisposable
             _note.ShowWarning("Texterkennung fehlt in Windows");
             return;
         }
+        if (!_key.TryUseScreen())
+            return;
 
         _isScanning = true;
         try
         {
             var options = layout.Options;
             var tiers = (await ReadAsync(options)).Select(option => _tiers.Find(item, kinds, option)).ToList();
-            _overlay.ShowTiers(options, tiers);
+            if (GameWindow.FindActive() == game)
+                _overlay.ShowTiers(options, tiers);
         }
         catch (Win32Exception)
         {
@@ -78,8 +83,7 @@ internal sealed partial class WellCheck : IDisposable
         }
         finally
         {
-            foreach (var window in covering)
-                window.Show();
+            SideWindow.ShowAgain(covering);
         }
         using var taken = image;
         var texts = new List<string>();
