@@ -18,6 +18,9 @@ internal sealed partial class GenesisWindow : SideWindow
     private const double StartSize = 22;
 
     private readonly AppSettings _settings;
+    private readonly double _fullWidth;
+    private readonly double _fullHeight;
+    private double _zoom = 1;
 
     protected override WindowOffset? SavedPosition
     {
@@ -42,10 +45,27 @@ internal sealed partial class GenesisWindow : SideWindow
             };
             Plans.Children.Add(button);
         }
+        _fullWidth = Width;
+        // Höhe des größten Plans, damit beim Wechseln nichts springt
+        _fullHeight = plans.Max(plan =>
+        {
+            ShowPlan(plan);
+            Body.Measure(new Size(_fullWidth, double.PositiveInfinity));
+            return Body.DesiredSize.Height;
+        });
         ShowPlan(current);
     }
 
-    protected override WindowOffset GetDefaultPosition(System.Drawing.Rectangle game, double scale) => new(game.Width, game.Height / 10);
+    protected override WindowOffset GetDefaultPosition(System.Drawing.Rectangle game, double scale) =>
+        new(game.Width, Math.Min(game.Height / 10, (int)(game.Height - _fullHeight * _zoom * scale)));
+
+    // Auf kleinen Bildschirmen verkleinern, sonst fehlen unten Punkte
+    protected override void Fit(System.Drawing.Rectangle game, double scale)
+    {
+        _zoom = Math.Min(1, game.Height / scale / _fullHeight);
+        Body.LayoutTransform = new ScaleTransform(_zoom, _zoom);
+        Width = _fullWidth * _zoom;
+    }
 
     private void ShowPlan(GenesisPlan plan)
     {
@@ -116,9 +136,12 @@ internal sealed partial class GenesisWindow : SideWindow
             circle.StrokeThickness = 2.5;
             circle.StrokeDashArray = [2, 1.5];
         }
-        var number = CreateNumber(point, Find(point.IsExtra ? "ExtraBrush" : "BackgroundBrush"));
-        number.HorizontalAlignment = HorizontalAlignment.Center;
-        number.VerticalAlignment = VerticalAlignment.Center;
+        var number = new TextBlock
+        {
+            Text = point.Number.ToString(), FontFamily = (FontFamily)FindResource("NumberFont"), FontWeight = FontWeights.Bold,
+            Foreground = Find(point.IsExtra ? "ExtraBrush" : "BackgroundBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
 
         return new Grid { Width = PointSize, Height = PointSize, ToolTip = CreateToolTip(point), Children = { circle, number } };
     }
@@ -126,8 +149,11 @@ internal sealed partial class GenesisWindow : SideWindow
     // Beim Überfahren zeigt ein Ring auf der Karte, wo der Punkt liegt
     private DockPanel CreateRow(GenesisPoint point, Ellipse ring)
     {
-        var number = CreateNumber(point, Find(point.IsExtra ? "ExtraBrush" : "AccentBrush"));
-        number.Width = 30;
+        var number = new InlineNumber(point.Number.ToString(), FontSize, FontSize)
+        {
+            Width = 30, VerticalAlignment = VerticalAlignment.Top, FontWeight = FontWeights.Bold,
+            Foreground = Find(point.IsExtra ? "ExtraBrush" : "AccentBrush"),
+        };
         var text = new StackPanel { Children = { new TextBlock { Text = point.Name, TextWrapping = TextWrapping.Wrap } } };
         if (point.Choice is { } choice)
             text.Children.Add(new TextBlock { Text = choice, TextWrapping = TextWrapping.Wrap, Foreground = Find("AccentBrush") });
@@ -140,11 +166,6 @@ internal sealed partial class GenesisWindow : SideWindow
         row.MouseLeave += (_, _) => ring.Visibility = Visibility.Hidden;
         return row;
     }
-
-    private TextBlock CreateNumber(GenesisPoint point, Brush ink) => new()
-    {
-        Text = point.Number.ToString(), FontFamily = (FontFamily)FindResource("NumberFont"), FontWeight = FontWeights.Bold, Foreground = ink,
-    };
 
     private static ToolTip CreateToolTip(GenesisPoint point) => new()
     {

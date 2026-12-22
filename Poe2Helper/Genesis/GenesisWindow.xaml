@@ -38,7 +38,7 @@
         </Style>
     </local:SideWindow.Resources>
 
-    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+    <Border x:Name="Body" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
         <StackPanel Margin="12">
             <DockPanel>
                 <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource CloseButton}" ToolTip="Schließen"
