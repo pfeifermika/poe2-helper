@@ -16,19 +16,45 @@ internal static class Program
         }
 
         // Muss vor dem Rest laufen, bei Installation und Update endet die App hier
-        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
+        var isFirstRun = false;
+        VelopackApp.Build().OnFirstRun(_ => isFirstRun = true).OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
 
         using var mutex = new Mutex(true, @"Local\Poe2Helper", out var isFirstInstance);
+        using var secondStart = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Poe2Helper.SecondStart");
         if (!isFirstInstance)
+        {
+            secondStart.Set();
             return;
+        }
 
         System.Windows.Forms.Application.EnableVisualStyles();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            Survive(e.Exception);
+        };
+        System.Windows.Forms.Application.ThreadException += (_, e) => Survive(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => ErrorLog.Write(e.ExceptionObject);
+
         app.Resources.MergedDictionaries.Add(
             new ResourceDictionary { Source = new Uri("pack://application:,,,/Poe2Helper;component/Theme.xaml") });
         using var tray = new TrayApplication(app.Shutdown);
         if (args is [AppUpdates.InstalledArgument, var version])
             tray.ShowInstalled(version);
+        else if (isFirstRun)
+            tray.ShowSettings();
+        // Die App hat nur ein Tray-Symbol, ohne Fenster sieht ein Start wie ein Fehler aus
+        ThreadPool.RegisterWaitForSingleObject(
+            secondStart, (_, _) => app.Dispatcher.BeginInvoke(tray.ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);
         app.Run();
+
+        // Ein einzelner Fehler beendet die App nicht, ein ständig wiederkehrender schon
+        void Survive(Exception error)
+        {
+            ErrorLog.Write(error);
+            if (ErrorLog.IsRepeating())
+                app.Shutdown();
+        }
     }
 }

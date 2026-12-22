@@ -61,6 +61,11 @@ internal sealed class TrayApplication : IDisposable
             ContextMenuStrip = _menu,
             Visible = true,
         };
+        _icon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+                OpenSettings();
+        };
 
         SetInGame(GameWindow.FindActive() is not null);
         _foreground.Changed += window =>
@@ -107,12 +112,17 @@ internal sealed class TrayApplication : IDisposable
     // Ohne sichtbares Fenster merkt niemand, dass die App wieder läuft
     public void ShowInstalled(string version)
     {
-        OpenSettings();
+        ShowSettings();
         _settingsWindow!.ShowMessage(version == AppUpdates.Version
             ? $"Version {version} ist installiert."
             : "Update nicht möglich. Bitte später erneut versuchen.");
-        // Nach dem Neustart darf sich die App nicht selbst aktivieren und läge sonst hinter anderen Fenstern
-        _settingsWindow.Topmost = true;
+    }
+
+    // Nach einem Start darf sich die App nicht immer selbst aktivieren und läge sonst hinter anderen Fenstern
+    public void ShowSettings()
+    {
+        OpenSettings();
+        _settingsWindow!.Topmost = true;
         _settingsWindow.Topmost = false;
     }
 
