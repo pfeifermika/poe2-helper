@@ -30,6 +30,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly HotkeySetting[] _hotkeys;
     private readonly AppSettings _settings;
     private SettingsWindow? _settingsWindow;
+    private (bool IsInGame, bool KeepWindows)? _state;
 
     public TrayApplication(Action exit)
     {
@@ -68,7 +69,7 @@ internal sealed class TrayApplication : IDisposable
         };
 
         SetInGame(GameWindow.FindActive() is not null);
-        _foreground.Changed += window =>
+        _foreground.Checked += window =>
         {
             // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat ruhen die Tasten, die Fenster bleiben.
             if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window))
@@ -86,6 +87,9 @@ internal sealed class TrayApplication : IDisposable
     // Außerhalb des Spiels gehören die Tasten anderen Programmen, etwa F5 zum Neuladen
     private void SetInGame(bool isInGame, bool keepWindows = false)
     {
+        if (_state == (isInGame, keepWindows))
+            return;
+        _state = (isInGame, keepWindows);
         _exchangeRates.SetInGame(isInGame);
         _checkKey.SetInGame(isInGame);
         _hideout.Hotkey.SetActive(isInGame);
