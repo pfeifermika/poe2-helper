@@ -17,6 +17,10 @@ internal sealed class CraftingTools(CraftingData data)
     private const string RemovedHelp = "What-if: names of mods that are gone from the item, e.g. after an Annulment";
     private const string AddedHelp = "What-if: names of mods that are now on the item, e.g. Suffix Cold Resistance";
     private const string ReforgedHelp = "What-if: like added, for the mod that came from Forgemark. It is fractured, the item cannot be reforged again";
+    private const string BaseHelp = "Instead of the checked item: an empty item of this base (Sapphire Ring) or class (Ring). Put its mods in added";
+    private const string LevelHelp = "Item level for baseItem";
+    private const string MagicHelp = "With baseItem: true for a Magic, false for a Rare";
+    private const int HighestModLevel = 82;
     private const string NoItem = "Kein Item da. Im Spiel mit der Taste zum Prüfen ein Rare oder Magic kopieren.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -81,11 +85,14 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Wanted mods, names as in mod_pool. Default: the player's goal mods")] string[]? goals = null,
         [Description(RemovedHelp)] string[]? removed = null,
         [Description(AddedHelp)] string[]? added = null,
-        [Description(ReforgedHelp)] string[]? reforged = null)
+        [Description(ReforgedHelp)] string[]? reforged = null,
+        [Description(BaseHelp)] string? baseItem = null,
+        [Description(LevelHelp)] int itemLevel = HighestModLevel,
+        [Description(MagicHelp)] bool isMagic = false)
     {
-        var (current, _, unwanted) = data.LoadItem();
+        var (current, unwanted, missingItem) = Load(baseItem, itemLevel, isMagic);
         if (current is null)
-            return NoItem;
+            return missingItem;
         var (item, problem) = OrbComparison.Change(current, removed, added, reforged);
         if (problem is not null)
             return problem;
@@ -181,10 +188,14 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null,
         [Description(RemovedHelp)] string[]? removed = null,
         [Description(AddedHelp)] string[]? added = null,
-        [Description(ReforgedHelp)] string[]? reforged = null)
+        [Description(ReforgedHelp)] string[]? reforged = null,
+        [Description(BaseHelp)] string? baseItem = null,
+        [Description(LevelHelp)] int itemLevel = HighestModLevel,
+        [Description(MagicHelp)] bool isMagic = false)
     {
-        if (data.LoadItem().Item is not { } current)
-            return NoItem;
+        var (current, _, missingItem) = Load(baseItem, itemLevel, isMagic);
+        if (current is null)
+            return missingItem;
         var (item, changeProblem) = OrbComparison.Change(current, removed, added, reforged);
         if (changeProblem is not null)
             return changeProblem;
@@ -239,10 +250,13 @@ internal sealed class CraftingTools(CraftingData data)
         All mods the current item's base can roll, with every tier, its required item level, weight and value range,
         plus essence, desecrated and Bloodmark mods. Weight null means unknown.
         """)]
-    public string ModPool([Description("Only mods whose name or text contains this")] string? search = null)
+    public string ModPool(
+        [Description("Only mods whose name or text contains this")] string? search = null,
+        [Description("Another base (Sapphire Ring) or class (Ring) instead of the checked item")] string? baseItem = null)
     {
-        if (data.LoadItem().Item is not { } item)
-            return NoItem;
+        var (item, _, missingItem) = Load(baseItem, HighestModLevel, false);
+        if (item is null)
+            return missingItem;
 
         bool Matches(string name, IEnumerable<string> texts) => search is null
             || name.Contains(search, StringComparison.OrdinalIgnoreCase) || texts.Any(text => text.Contains(search, StringComparison.OrdinalIgnoreCase));
@@ -291,6 +305,30 @@ internal sealed class CraftingTools(CraftingData data)
     private static ModOdds Certain(SpecialMod essence) => new(essence.Name, essence.Kind, 1,
         [new TierOdds(new PoolTier(essence.Tier ?? 1, essence.Level, null, essence.Text), true, 1)]);
 
+    // Ohne baseItem das geprüfte Item. Problem ist nur gefüllt, wenn es kein Item gibt.
+    private (AffixItem? Item, IReadOnlyList<string> Unwanted, string Problem) Load(string? baseItem, int itemLevel, bool isMagic)
+    {
+        if (string.IsNullOrWhiteSpace(baseItem))
+        {
+            var (checkedItem, _, unwanted) = data.LoadItem();
+            return (checkedItem, unwanted, NoItem);
+        }
+
+        var catalog = data.Catalog;
+        var name = catalog.Bases.Keys.FirstOrDefault(known => Is(known, baseItem));
+        if (name is null)
+        {
+            // Ein Pool heißt wie eine seiner Basen
+            var pools = catalog.Pools.Where(entry => Is(entry.Value.Class, baseItem)).Select(entry => entry.Key).ToList();
+            if (pools.Count == 0)
+                return (null, [], $"{baseItem} ist keine bekannte Basis. Klassen: {string.Join(", ", catalog.Pools.Values.Select(pool => pool.Class).Distinct())}");
+            if (pools.Count > 1)
+                return (null, [], $"Bei {baseItem} hängen die Mods von der Basis ab. Je Pool eine Basis: {string.Join(", ", pools)}");
+            name = pools[0];
+        }
+        return (new AffixItem(name, name, isMagic, itemLevel, null, catalog.Pools[catalog.Bases[name]], [], new Dictionary<string, int>()), [], "");
+    }
+
     private List<string> GoalOf(AffixItem item)
     {
         var keys = KeysOf(item).Select(key => $"{key.Kind} {key.Name}").ToHashSet();
@@ -328,11 +366,11 @@ internal sealed class CraftingTools(CraftingData data)
     private static bool IsSame(double? left, double? right) =>
         left is null ? right is null : right is not null && Math.Abs(left.Value - right.Value) < 1e-9;
 
-    private static double? Round(double? value) => value is null ? null : Math.Round(value.Value, 2);
+    public static double? Round(double? value) => value is null ? null : Math.Round(value.Value, 2);
 
     private static double? Percent(double? chance) => chance is null ? null : Math.Round(chance.Value * 100, 2);
 
     private static bool Is(string name, string wanted) => name.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private static string Write(object value) => JsonSerializer.Serialize(value, Json);
+    public static string Write(object value) => JsonSerializer.Serialize(value, Json);
 }

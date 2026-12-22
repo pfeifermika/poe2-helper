@@ -27,6 +27,7 @@ internal sealed class AppSettings
     // null = Standard von Claude Code
     public string? ClaudeModel { get; set; }
     public WindowOffset? ClaudePosition { get; set; }
+    public WindowOffset? GeneralClaudePosition { get; set; }
     public WindowSize? ClaudeSize { get; set; }
     public bool IsHideoutOn { get; set; } = true;
     public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;

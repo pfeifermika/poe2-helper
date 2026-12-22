@@ -71,7 +71,7 @@ internal sealed class TrayApplication : IDisposable
         _foreground.Changed += window =>
         {
             // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat ruhen die Tasten, die Fenster bleiben.
-            if (_affixes.IsChat(window) || _affixes.IsWindow(window))
+            if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window))
                 SetInGame(false, keepWindows: true);
             else if (!_genesis.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
@@ -95,6 +95,7 @@ internal sealed class TrayApplication : IDisposable
             return;
         _genesis.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
+        _exchangeRates.ShowChat(isInGame);
     }
 
     private ToolStripMenuItem CreateUpdateItem()

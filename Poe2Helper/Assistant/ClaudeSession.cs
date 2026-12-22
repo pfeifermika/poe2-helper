@@ -6,9 +6,11 @@ namespace Poe2Helper.Assistant;
 
 // Jede Sitzung hat ihr eigenes Claude Code, ihren eigenen Server und ihre eigenen Dateien.
 // Ein Claude Code, das zwischen den Fragen weiterläuft. Nach Abbruch oder Absturz startet es neu und nimmt das Gespräch mit.
-internal sealed class ClaudeSession(string instructions, string schema, string? sessionId = null) : IDisposable
+// isGeneral: ohne eigenes Item, dafür mit allen Werkzeugen und dem Web
+internal sealed class ClaudeSession(string instructions, string schema, string? sessionId = null, bool isGeneral = false) : IDisposable
 {
     private const string FolderPrefix = "poe2helper-";
+    private const string WebTools = "WebSearch,WebFetch";
     private const string NoAnswer = "Claude hat keine lesbare Antwort geliefert.";
     private const string Overloaded = "Claude ist gerade überlastet. Versuch es gleich nochmal.";
     private static readonly TimeSpan AskTimeout = TimeSpan.FromMinutes(4);
@@ -23,7 +25,7 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
     public string? SessionId => _sessionId;
 
     // item: der Stand des Items, mit dem Claude diese Frage beantwortet
-    public async Task<T> AskAsync<T>(string question, LastItem item, string? model, Action<string, JsonElement> onTool, CancellationToken token)
+    public async Task<T> AskAsync<T>(string question, LastItem? item, string? model, Action<string, JsonElement> onTool, CancellationToken token)
     {
         if (_process is { HasExited: false } && _model != model)
             Stop();
@@ -33,7 +35,7 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
         limit.CancelAfter(AskTimeout);
         try
         {
-            item.SaveTo(ItemFile);
+            item?.SaveTo(ItemFile);
             var message = new { type = "user", message = new { role = "user", content = question } };
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message).AsMemory(), limit.Token);
             await process.StandardInput.FlushAsync(limit.Token);
@@ -120,11 +122,12 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
         Stop();
         Directory.CreateDirectory(_folder);
         var config = Path.Combine(_folder, "mcp.json");
+        string[] server = isGeneral ? [AssistantServer.Argument] : [AssistantServer.Argument, ItemFile];
         await File.WriteAllTextAsync(config, JsonSerializer.Serialize(new
         {
             mcpServers = new Dictionary<string, object>
             {
-                [ClaudeCode.ServerName] = new { command = Environment.ProcessPath, args = new[] { AssistantServer.Argument, ItemFile } },
+                [ClaudeCode.ServerName] = new { command = Environment.ProcessPath, args = server },
             },
         }), token);
 
@@ -136,7 +139,8 @@ internal sealed class ClaudeSession(string instructions, string schema, string? 
         [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--mcp-config", config, "--strict-mcp-config",
-            "--tools", "", "--allowedTools", $"mcp__{ClaudeCode.ServerName}__*",
+            "--tools", isGeneral ? WebTools : "",
+            "--allowedTools", $"mcp__{ClaudeCode.ServerName}__*{(isGeneral ? $",{WebTools}" : "")}",
             "--system-prompt-file", prompt, "--json-schema", schema,
         ];
         if (_sessionId is not null)

@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Poe2Helper.Assistant;
 
 namespace Poe2Helper.Kurse;
 
@@ -40,6 +41,7 @@ internal sealed partial class RateWindow : Window
     private bool _dragging;
 
     public event Action? SettingsRequested;
+    public event Action? AskRequested;
 
     public RateWindow(RateService service, AppSettings settings)
     {
@@ -65,11 +67,18 @@ internal sealed partial class RateWindow : Window
         _selected = null;
         _showAll = false;
         Input.Clear();
+        AskButton.Visibility = VisibleIf(ClaudeCode.Find() is not null);
         CenterOnScreenOf(_previousWindow);
         ShowItems(scrollToTop: true);
         Show();
         Activate();
         Input.Focus();
+    }
+
+    public void ShowTalk(TalkState state)
+    {
+        TalkMark.Visibility = VisibleIf(state.HasMark());
+        AskLabel.Text = state.Label();
     }
 
     private void CloseOverlay()
@@ -381,6 +390,9 @@ internal sealed partial class RateWindow : Window
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+
+    // Das Gespräch nimmt den Fokus, damit schließt sich dieses Fenster
+    private void OnAskClick(object sender, RoutedEventArgs e) => AskRequested?.Invoke();
 
     private void OnAllItemsClick(object sender, RoutedEventArgs e)
     {

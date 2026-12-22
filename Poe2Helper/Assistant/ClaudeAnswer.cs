@@ -23,6 +23,19 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
           "total":{"type":["string","null"]},"note":{"type":["string","null"]},"idea":{"type":["string","null"]}}}
         """;
 
+    // Für Fragen ohne Item: Zeilen ohne Auswahl im Affix-Fenster
+    public const string GeneralSchema = """
+        {"type":"object","additionalProperties":false,"required":["text","steps","total","note"],
+         "properties":{
+          "text":{"type":"string"},
+          "steps":{"type":"array","items":{"type":"object","additionalProperties":false,
+            "required":["title","detail","chance","cost","items"],
+            "properties":{
+             "title":{"type":"string"},"detail":{"type":["string","null"]},"chance":{"type":["number","null"]},
+             "cost":{"type":["string","null"]},"items":{"type":"array","items":{"type":"string"}}}}},
+          "total":{"type":["string","null"]},"note":{"type":["string","null"]}}}
+        """;
+
     // Was Claude gerade tut, für die Anzeige während der Arbeit: (läuft, erledigt)
     public static (string Running, string Done) Describe(string tool, JsonElement input)
     {
@@ -48,6 +61,22 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
                 var extra = new[] { Read("omen"), Read("lord"), Read("essence"), Read("markedMod") }.Where(part => !string.IsNullOrEmpty(part));
                 var name = string.Join(" + ", new[] { orb }.Concat(extra));
                 return ($"Rechnet {name}", $"{name} gerechnet");
+            case "market":
+                var wanted = Read("search") ?? Read("category");
+                return wanted is null ? ("Liest die Kurse", "Kurse gelesen") : ($"Sucht Preise: {wanted}", $"Preise gelesen: {wanted}");
+            case "price_history":
+                return ("Holt den Preisverlauf", "Preisverlauf geholt");
+            case "price_trends":
+                return ($"Holt Trends: {Read("category")}", $"Trends geholt: {Read("category")}");
+            case "find_mods":
+                return ($"Sucht Mods: {Read("search")}", $"Mods gesucht: {Read("search")}");
+            case "genesis_plans":
+                return ("Liest die Genesis-Setups", "Genesis-Setups gelesen");
+            case "WebSearch":
+                return ($"Sucht im Web: {Read("query")}", $"Im Web gesucht: {Read("query")}");
+            case "WebFetch":
+                var host = Uri.TryCreate(Read("url"), UriKind.Absolute, out var url) ? url.Host : "eine Webseite";
+                return ($"Liest {host}", $"{host} gelesen");
             case "StructuredOutput":
                 return ("Schreibt die Antwort", "Antwort geschrieben");
             default:

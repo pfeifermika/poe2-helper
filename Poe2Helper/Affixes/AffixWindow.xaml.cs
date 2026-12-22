@@ -111,14 +111,8 @@ internal sealed partial class AffixWindow : SideWindow
     // hasOther: Claude hat zu einem anderen Item geantwortet
     public void ShowTalk(TalkState state, bool hasOther)
     {
-        TalkMark.Visibility = VisibleWhen(state is TalkState.Open or TalkState.Answered);
-        AskLabel.Text = state switch
-        {
-            TalkState.Working => "Claude arbeitet",
-            TalkState.Answered => "Antwort öffnen",
-            TalkState.Open => "Gespräch öffnen",
-            _ => "Claude fragen",
-        };
+        TalkMark.Visibility = VisibleWhen(state.HasMark());
+        AskLabel.Text = state.Label();
         AnswerButton.Visibility = VisibleWhen(hasOther);
         FitName();
     }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -23,7 +24,21 @@ internal enum TalkState
     Answered,
 }
 
+internal static class TalkStates
+{
+    public static string Label(this TalkState state) => state switch
+    {
+        TalkState.Working => "Claude arbeitet",
+        TalkState.Answered => "Antwort öffnen",
+        TalkState.Open => "Gespräch öffnen",
+        _ => "Claude fragen",
+    };
+
+    public static bool HasMark(this TalkState state) => state is TalkState.Open or TalkState.Answered;
+}
+
 // Gespräch mit Claude Code über das Item im Affix-Fenster. Andere Items arbeiten im Hintergrund weiter.
+// isGeneral: das eine Gespräch ohne Item aus dem Kurs-Fenster.
 internal sealed partial class ChatWindow : SideWindow
 {
     private const double FullWidth = 460;
@@ -34,11 +49,14 @@ internal sealed partial class ChatWindow : SideWindow
     private const double IconColumn = 58;
     private const int MostRunning = 2;
 
+    // Gilt für alle Gespräche zusammen
+    private static readonly SemaphoreSlim Slots = new(MostRunning);
+
     private readonly AppSettings _settings;
     private readonly PriceCheck _prices;
     private readonly IconStore _icons = new();
     private readonly Action _saveTalks;
-    private readonly SemaphoreSlim _slots = new(MostRunning);
+    private readonly bool _isGeneral;
     private readonly Dictionary<ItemNotes, Talk> _talks = [];
     private Talk _talk = new(new ItemNotes());
     private bool _isOpen;
@@ -73,18 +91,31 @@ internal sealed partial class ChatWindow : SideWindow
 
     protected override WindowOffset? SavedPosition
     {
-        get => _settings.ClaudePosition;
-        set => _settings.Change(() => _settings.ClaudePosition = value);
+        get => _isGeneral ? _settings.GeneralClaudePosition : _settings.ClaudePosition;
+        set => _settings.Change(() =>
+        {
+            if (_isGeneral)
+                _settings.GeneralClaudePosition = value;
+            else
+                _settings.ClaudePosition = value;
+        });
     }
 
     protected override bool TakesFocus => true;
 
-    public ChatWindow(PriceCheck prices, AppSettings settings, Action saveTalks)
+    public ChatWindow(PriceCheck prices, AppSettings settings, Action saveTalks, bool isGeneral = false)
     {
         InitializeComponent();
         _prices = prices;
         _settings = settings;
         _saveTalks = saveTalks;
+        _isGeneral = isGeneral;
+        if (isGeneral)
+        {
+            ItemActions.Visibility = Visibility.Collapsed;
+            Placeholder.Text = "Frage zu Crafting, Preisen, Builds …";
+            AutomationProperties.SetName(Input, "Frage an Claude");
+        }
         ClaudeSession.DeleteLeftovers();
         Show(_talk);
     }
@@ -142,8 +173,9 @@ internal sealed partial class ChatWindow : SideWindow
             talk.Session?.Stop();
     }
 
-    private static ClaudeSession CreateSession(string? sessionId) =>
-        new($"{CraftingPrompts.ChatInstructions}\n\n{CraftingTools.ReadRules()}", ClaudeAnswer.Schema, sessionId);
+    private ClaudeSession CreateSession(string? sessionId) => _isGeneral
+        ? new($"{CraftingPrompts.GeneralInstructions}\n\n{CraftingTools.ReadRules()}", ClaudeAnswer.GeneralSchema, sessionId, isGeneral: true)
+        : new($"{CraftingPrompts.ChatInstructions}\n\n{CraftingTools.ReadRules()}", ClaudeAnswer.Schema, sessionId);
 
     private void Show(Talk talk)
     {
@@ -238,10 +270,10 @@ internal sealed partial class ChatWindow : SideWindow
     {
         var talk = _talk;
         var notes = talk.Notes;
-        if (talk.Running is not null || notes.Item is not { } current)
+        if (talk.Running is not null || !_isGeneral && notes.Item is null)
             return;
         // Fester Stand für diese Frage, auch wenn sich Item, Kreuze oder Sterne währenddessen ändern
-        var item = current with { Goals = [.. _settings.MarkedMods] };
+        var item = notes.Item is { } current ? current with { Goals = [.. _settings.MarkedMods] } : null;
         var entry = new TalkEntry { Question = label };
         notes.Talk.Add(entry);
         var asked = CreateQuestion(label);
@@ -255,9 +287,9 @@ internal sealed partial class ChatWindow : SideWindow
         var isStopped = false;
         try
         {
-            if (_slots.CurrentCount == 0)
+            if (Slots.CurrentCount == 0)
                 work.Wait();
-            await _slots.WaitAsync(running.Token);
+            await Slots.WaitAsync(running.Token);
             hasSlot = true;
             work.Start();
             var state = await ClaudeCode.GetStateAsync(running.Token);
@@ -269,15 +301,18 @@ internal sealed partial class ChatWindow : SideWindow
                     state == ClaudeState.LoggedOut);
                 return;
             }
-            var isChanged = talk.Session is not null && notes.Asked?.IsSameAs(item) != true;
+            var isChanged = item is not null && talk.Session is not null && notes.Asked?.IsSameAs(item) != true;
+            var message = isChanged ? $"{CraftingPrompts.ItemChanged}\n{question}"
+                : _isGeneral ? $"Heute ist der {DateTime.Today:dd.MM.yyyy}.\n{question}"
+                : question;
             talk.Session ??= CreateSession(null);
             var answer = await talk.Session.AskAsync<ClaudeAnswer>(
-                isChanged ? $"{CraftingPrompts.ItemChanged}\n{question}" : question, item, _settings.ClaudeModel,
+                message, item, _settings.ClaudeModel,
                 (tool, input) => Dispatcher.Invoke(() => work.Step(tool, input)), running.Token);
             entry.Answer = answer;
             work.Remove();
             ShowAnswer(talk.Panel, answer);
-            if (notes.Item is { } now && !now.IsSameItem(item))
+            if (item is not null && notes.Item is { } now && !now.IsSameItem(item))
                 talk.Panel.Children.Add(CreateText("Das Item hat sich inzwischen geändert.", "MutedBrush"));
         }
         catch (OperationCanceledException)
@@ -290,18 +325,18 @@ internal sealed partial class ChatWindow : SideWindow
         {
             notes.Talk.Remove(entry);
             work.Remove();
-            var message = exception switch
+            var problem = exception switch
             {
                 ClaudeException => exception.Message,
                 Win32Exception => "Claude Code lässt sich nicht starten.",
                 _ => "Die Verbindung zu Claude Code ist abgebrochen.",
             };
-            ShowProblem(talk, asked, label, question, message, exception is ClaudeException { NeedsLogin: true });
+            ShowProblem(talk, asked, label, question, problem, exception is ClaudeException { NeedsLogin: true });
         }
         finally
         {
             if (hasSlot)
-                _slots.Release();
+                Slots.Release();
             talk.Running = null;
             // Nach "Neu anfangen" gehört die Antwort nicht mehr dazu
             if (notes.Talk.Contains(entry))
@@ -540,7 +575,7 @@ internal sealed partial class ChatWindow : SideWindow
             _timer.Start();
         }
 
-        public void Wait() => _current.Text = "Wartet, bis ein anderes Item fertig ist";
+        public void Wait() => _current.Text = "Wartet, bis eine andere Frage fertig ist";
 
         public void Start() => _current.Text = "Startet Claude Code";
 

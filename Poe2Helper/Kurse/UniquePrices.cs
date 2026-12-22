@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Poe2Helper.Kurse;
 
-internal sealed record UniquePrice(string Name, string BaseType, double Divine, int Listings, string? Image = null);
+internal sealed record UniquePrice(string Name, string BaseType, double Divine, int Listings, string? Image = null, string? Type = null);
 
 internal sealed class UniqueTable
 {
@@ -22,7 +22,7 @@ internal static class UniqueSource
 
     private static readonly HttpClient Client = Http.Create();
 
-    private static readonly string[] Types =
+    public static readonly string[] Types =
     [
         "UniqueWeapons",
         "UniqueArmours",
@@ -60,7 +60,7 @@ internal static class UniqueSource
                 var factor = DivinePerPrimary(overview.Core);
                 prices.AddRange(overview.Lines
                     .Where(line => line is { Name.Length: > 0, Value: > 0 })
-                    .Select(line => new UniquePrice(line.Name, line.BaseType, line.Value!.Value * factor, line.Listings ?? 0, line.Image)));
+                    .Select(line => new UniquePrice(line.Name, line.BaseType, line.Value!.Value * factor, line.Listings ?? 0, line.Image, type)));
             }
             await Task.Delay(300, token);
         }

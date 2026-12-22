@@ -63,6 +63,9 @@ internal static class CatalogSource
 
     public static readonly IReadOnlyList<string> Categories = [.. Types.Select(t => t.Category), Catalog.OtherCategory];
 
+    public static string? TypeOf(string category) =>
+        Types.FirstOrDefault(entry => entry.Category.Equals(category, StringComparison.OrdinalIgnoreCase)).Type;
+
     private sealed record IndexState([property: JsonPropertyName("economyLeagues")] NinjaLeague[] Leagues);
 
     private sealed record NinjaLeague(

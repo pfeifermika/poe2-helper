@@ -7,7 +7,7 @@ namespace Poe2Helper.Assistant;
 
 // MCP-Server für Claude Code, gestartet als "Poe2Helper.exe --mcp". Das Fenster in der App gibt dazu die Datei
 // mit dem Item seines Gesprächs an, ohne sie gilt das zuletzt geprüfte.
-// Er liest nur, was die App schon gespeichert hat, und fasst weder Spiel noch Zwischenablage an.
+// Er liest nur, was die App schon gespeichert hat, dazu Preisverläufe von poe.ninja. Spiel und Zwischenablage fasst er nicht an.
 internal static class AssistantServer
 {
     public const string Argument = "--mcp";
@@ -18,25 +18,49 @@ internal static class AssistantServer
         Preise aus dem Currency Exchange und Crafting-Regeln. Alles nur lesend.
         """;
 
+    private const string GeneralInstructions = "Dazu Preise und Verläufe von Currency und Uniques, Mods aller Basen und Genesis-Setups.";
+
     public static void Run(string? itemFile)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddSingleton(new CraftingData(itemFile));
-        builder.Services
-            .AddMcpServer(options => options.ServerInstructions = Instructions)
+        var server = builder.Services
+            .AddMcpServer(options => options.ServerInstructions = itemFile is null ? $"{Instructions}\n{GeneralInstructions}" : Instructions)
             .WithStdioServerTransport()
             .WithTools<CraftingTools>()
             .WithPrompts<CraftingPrompts>();
+        // Das Gespräch zu einem Item kommt ohne aus, jedes Werkzeug kostet dort nur Tokens
+        if (itemFile is null)
+            server.WithTools<GeneralTools>();
         builder.Build().Run();
     }
 }
 
-// Mod-Daten und Kurse aus dem Speicher der App, Item und Sterne bei jedem Aufruf neu
+// Mod-Daten und Kurse aus dem Speicher der App, Item, Sterne und Kurse immer auf dem neuesten Stand
 internal sealed class CraftingData(string? itemFile)
 {
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
 
-    public PriceCheck Prices { get; } = new(new RateService(AppSettings.Load()));
+    private readonly Lock _lock = new();
+    private RateService? _market;
+    private DateTime _marketSavedAt;
+
+    // Die App lädt jede Stunde neue Kurse, der Server läuft oft länger
+    public RateService Market
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var savedAt = RateService.SavedAt;
+                if (_market is null || _marketSavedAt != savedAt)
+                    (_market, _marketSavedAt) = (new RateService(AppSettings.Load()), savedAt);
+                return _market;
+            }
+        }
+    }
+
+    public PriceCheck Prices => new(Market);
 
     public AffixCatalog Catalog => _pools.Catalog;
 

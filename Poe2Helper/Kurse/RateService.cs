@@ -34,6 +34,9 @@ internal sealed class RateService : IDisposable
     public bool HasFailed { get; private set; }
     public DateTimeOffset? BlockedUntil { get; private set; }
 
+    // Wann die App zuletzt neue Kurse gespeichert hat
+    public static DateTime SavedAt => new[] { RatesFile, UniquesFile }.Max(file => Storage.ChangedAt(file));
+
     public string? League =>
         Catalog.Leagues.FirstOrDefault(l => l.Name == _settings.League)?.Name
         ?? Catalog.Leagues.FirstOrDefault(l => l.IsCurrent)?.Name;

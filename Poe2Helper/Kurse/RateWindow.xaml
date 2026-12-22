@@ -263,6 +263,14 @@
                                 <TextBlock Text="Favorit" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="AskButton" DockPanel.Dock="Right" Margin="8,0,4,0" Padding="12,4" FontSize="16"
+                                Style="{StaticResource PlainButton}" BorderBrush="{StaticResource BorderLineBrush}" Click="OnAskClick">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="TalkMark" Width="8" Height="8" Margin="0,2,8,0" VerticalAlignment="Center"
+                                         Fill="{StaticResource AccentBrush}" Visibility="Collapsed" />
+                                <TextBlock x:Name="AskLabel" Text="Claude fragen" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="Retry" DockPanel.Dock="Right" Padding="12,4" FontSize="16" Content="Erneut versuchen"
                                 Style="{StaticResource PlainButton}" BorderBrush="{StaticResource BorderLineBrush}" Click="OnRetryClick" />
                         <TextBlock x:Name="Status" FontSize="16" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

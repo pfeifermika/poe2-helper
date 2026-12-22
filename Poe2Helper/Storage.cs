@@ -12,6 +12,8 @@ internal static class Storage
     public static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Poe2Helper", "kurse");
 
+    public static DateTime ChangedAt(string fileName) => File.GetLastWriteTimeUtc(Path.Combine(Folder, fileName));
+
     public static T? Load<T>(string fileName) where T : class
     {
         var path = Path.Combine(Folder, fileName);
