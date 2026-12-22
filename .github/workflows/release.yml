@@ -7,6 +7,11 @@ on:
 permissions:
   contents: write
 
+# Das kleine Update baut auf der Version davor auf
+concurrency:
+  group: release
+  queue: max
+
 jobs:
   release:
     runs-on: windows-latest
