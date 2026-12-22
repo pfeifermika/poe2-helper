@@ -14,6 +14,7 @@ internal sealed record SpecialMod(
 {
     public const string BoneSource = "Bone";
     public const string BloodSource = "Blood";
+    public const string BreachSource = "Essence of the Breach";
 
     public bool IsEssence => Source.Contains("Essence", StringComparison.Ordinal);
 }

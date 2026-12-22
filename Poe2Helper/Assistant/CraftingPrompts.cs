@@ -25,7 +25,6 @@ internal sealed class CraftingPrompts
         und in text, dass er zuerst ankreuzen soll, was weg kann. Schlag dafür keinen Mod vor.
         Gibt es isUnwanted und essenceGoals, hat der Spieler diese Essenzen bewusst gewählt. Je Mod mit isUnwanted kommt eine davon als eigener Schritt
         in den Plan, die günstigste zuerst, auch wenn ihr Risiko hoch ist. Forgemark nur für die isUnwanted, die dann übrig sind.
-        Passen keine goalMods, such dir die sinnvollsten Mods als goals.
         idea: die beste Möglichkeit außerhalb der Markierungen, die zu diesem Item passt, z. B. ein starker anderer Mod,
         eine Essenz oder Desecration, mit Orb und Mod. Nur null, wenn wirklich nichts passt.
         """;
@@ -36,14 +35,16 @@ internal sealed class CraftingPrompts
         Schlag zwei oder drei Wege vor, die einander nicht voraussetzen, den lohnendsten zuerst, je Weg ein Eintrag in steps.
         Jeder Weg nutzt einen anderen Orb oder ein anderes Ziel, dieselbe Idee mit anderer Stärke zählt nicht als eigener Weg.
         Geh vom ganzen Item aus: wofür taugt es, welche Mods passen zusammen, was fehlt dafür. Sterne sind nur ein Hinweis,
-        such dir auch eigene goals. Freie Plätze zuerst. Kostet ein Weg einen vorhandenen Mod, nenn ihn im detail
-        und nimm nur einen, der zum Rest wirklich nicht passt.
-        text: wofür das Item taugt und was am meisten bringt. total null. note: wann man besser aufhört. idea null.
+        such dir auch eigene goals. Freie Plätze zuerst. Ohne isUnwanted nur Wege ohne keepLoss.
+        Ist dann nichts möglich, keine Schritte und in text, wofür das Item taugt und dass er zuerst ankreuzen soll, was weg kann.
+        Schlag dafür keinen Mod vor.
+        text: sonst wofür das Item taugt und was am meisten bringt. total null. note: wann man besser aufhört. idea null.
         """;
 
     private const string Rules = """
         Hol dir zuerst das Item mit current_item, den Vergleich mit compare_orbs und lies crafting_rules.
-        Bei mehreren Schritten rechne den nächsten mit removed und added.
+        Bei mehreren Schritten rechne den nächsten mit removed und added, den Mod aus Forgemark mit reforged.
+        Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben.
         Chancen nur aus compare_orbs und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
         Was dort fehlt oder unbekannt ist, als unbekannt nennen.
         """;
@@ -62,10 +63,10 @@ internal sealed class CraftingPrompts
         Hol zuerst in einem Zug current_item und compare_orbs. compare_orbs rechnet schon alle Orbs durch,
         nimm orb_outcomes nur für Einzelheiten, die dort fehlen.
         Wäge exaltedPerHit gegen topTierChance und keepLoss ab, der billigste Orb bringt oft schlechte Tiers.
-        Bei mehreren Schritten oder "was, wenn" rechne den nächsten Schritt mit removed und added.
+        Bei mehreren Schritten oder "was, wenn" rechne den nächsten Schritt mit removed und added, den Mod aus Forgemark mit reforged.
         Hol das Item bei einer Rückfrage nur neu, wenn die App schreibt, dass es sich geändert hat.
         Chancen und Preise nur aus den Werkzeugen, nichts schätzen. Was fehlt, als unbekannt nennen.
-        Fehlen Ziele, frag kurz danach.
+        Passen keine goalMods, such dir die sinnvollsten Mods für das Item als goals.
         Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben. Sterne sagen nur, was dazukommen soll.
         Ein fehlender Stern heißt nie, dass ein vorhandener Mod schlecht ist oder weg kann.
         Orbs, die Mods wegnehmen, kommen vor den Exalts.
@@ -85,7 +86,7 @@ internal sealed class CraftingPrompts
         items: die genauen Namen aus costItems.
         orb, strength, omen, lord, essence, markedMod: genau wie in current_item, damit die App den Schritt auswählen kann.
         null, wenn der Schritt keinen Orb aus current_item nutzt.
-        total: ungefähre Gesamtkosten der Pflichtschritte in einer Einheit, gerechnet mit costExalted, nur Zahl und Einheit, z. B. "rund 54 Exalted Orb". Ohne Plan null.
+        total: ungefähre Gesamtkosten der Pflichtschritte in einer Einheit, gerechnet mit costExalted, nur Zahl und Einheit, z. B. "54 Exalted Orb". Ohne Plan null.
         note: größtes Risiko oder wann man aufhört, ein Satz mit höchstens 15 Wörtern. Ohne Plan null.
         idea: höchstens 15 Wörter, nur wenn danach gefragt ist, sonst null.
         """;

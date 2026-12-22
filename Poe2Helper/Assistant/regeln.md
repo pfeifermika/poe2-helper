@@ -71,7 +71,7 @@ Ein Omen im Inventar wirkt auf die nächste passende Currency und wird verbrauch
 
 - Ein Mark kommt auf einen gewählten Mod eines Rares. Beim Reforge wird jeder markierte Mod durch einen zufälligen Mod derselben Seite ersetzt, der danach fractured ist. Man wählt, was weggeht, nicht was kommt.
 - Forgemarks: Iron für Waffen, Hide für Rüstung und Gürtel, Gold für Ringe und Amulette, Raw Bloodstone für Juwelen. Greater mit Mindestlevel 35, Perfect 50.
-- Nur ein Reforge pro Item. Mehrere Marks sind möglich, die App rechnet mit einem.
+- Nur ein Reforge pro Item. Mehrere Marks sind möglich, aber alle vor dem Reforge. Die App rechnet mit einem.
 - Items mit Fractured Mod (Fracturing Orb, Essence of the Breach) gehen nicht an den Bench.
 - Bloodvial: nur auf einen Suffix, ergibt einen „of Blood“-Mod ab Item Level 65, der sonst nicht kommt. Nur einer pro Item (unbestätigt). Gewichte unbekannt, die App rechnet alle gleich.
 - Upgrading Marks (Sanguar Resin, Thread, Oil) verbessern einen Mod um ein Tier, nur bis Item Level 35.

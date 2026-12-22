@@ -39,9 +39,10 @@ internal static class CraftingOrbs
         List<CraftingOrb> orbs = item.IsMagic ? [Augmentation, Regal, Annulment] : [Exalted, Chaos, Annulment, BoneFor(item.Pool.Class)];
         if (EssencesFor(item).Count > 0)
             orbs.Add(new CraftingOrb("Essence", OrbEffect.Essence, [], item.IsMagic ? [] : OmensOf("Crystallisation")));
-        // Items mit Fractured Mod nimmt der Reforging Bench nicht
-        if (item.Affixes.Count > 0 && !item.Affixes.Any(affix => affix.IsFractured))
-            orbs.Add(new CraftingOrb("Forgemark", OrbEffect.Reforge, ForgemarksFor(item.Pool.Class), []));
+        // Der Reforging Bench nimmt nur Rares ohne Fractured Mod
+        if (item.IsMagic || item.Affixes.Count == 0 || item.Affixes.Any(affix => affix.IsFractured))
+            return orbs;
+        orbs.Add(new CraftingOrb("Forgemark", OrbEffect.Reforge, ForgemarksFor(item.Pool.Class), []));
         if (BloodvialFor(item) is { } vial)
             orbs.Add(vial);
         return orbs;
@@ -77,7 +78,7 @@ internal static class CraftingOrbs
     {
         var blood = item.Pool.Specials.Where(mod => mod.Source == SpecialMod.BloodSource).ToList();
         if (blood.Count == 0 || item.Level < blood.Min(mod => mod.Level) || item.Affixes.Any(affix => affix.IsBlood)
-            || !item.Affixes.Any(affix => affix.Kind == AffixKind.Suffix && !affix.IsFractured))
+            || !item.Affixes.Any(affix => affix.Kind == AffixKind.Suffix))
             return null;
         var vial = item.Pool.Class switch
         {

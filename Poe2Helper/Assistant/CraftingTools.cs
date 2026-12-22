@@ -16,6 +16,7 @@ internal sealed class CraftingTools(CraftingData data)
     private const int TopTier = 3;
     private const string RemovedHelp = "What-if: names of mods that are gone from the item, e.g. after an Annulment";
     private const string AddedHelp = "What-if: names of mods that are now on the item, e.g. Suffix Cold Resistance";
+    private const string ReforgedHelp = "What-if: like added, for the mod that came from Forgemark. It is fractured, the item cannot be reforged again";
     private const string NoItem = "Kein Item da. Im Spiel mit der Taste zum Prüfen ein Rare oder Magic kopieren.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -69,7 +70,7 @@ internal sealed class CraftingTools(CraftingData data)
     [Description("""
         Calculates every orb, strength, omen, essence and markable mod on the item at once and returns the best for the goal mods.
         Use this first instead of many orb_outcomes calls. Use removed and added to look at the item after earlier steps.
-        options: sorted by exaltedPerHit, the average cost per hit if it could be repeated. An Exalted fills a slot even on a miss.
+        options: the cheapest and the safest per orb, sorted by exaltedPerHit, the average cost per hit if it could be repeated. An Exalted fills a slot even on a miss.
         goalChance: chance in percent for any goal mod that is missing. topTierChance: the part of goalChance with tier 1 to 3.
         chanceAfterHit: goalChance of the same orb used once more, after the first one brought a goal mod.
         keepLoss: chance to lose a mod that should stay, these are all that are not isUnwanted.
@@ -79,12 +80,13 @@ internal sealed class CraftingTools(CraftingData data)
     public string CompareOrbs(
         [Description("Wanted mods, names as in mod_pool. Default: the player's goal mods")] string[]? goals = null,
         [Description(RemovedHelp)] string[]? removed = null,
-        [Description(AddedHelp)] string[]? added = null)
+        [Description(AddedHelp)] string[]? added = null,
+        [Description(ReforgedHelp)] string[]? reforged = null)
     {
         var (current, _, unwanted) = data.LoadItem();
         if (current is null)
             return NoItem;
-        var (item, problem) = OrbComparison.Change(current, removed, added);
+        var (item, problem) = OrbComparison.Change(current, removed, added, reforged);
         if (problem is not null)
             return problem;
         if (item.Lock is { } reason)
@@ -92,9 +94,9 @@ internal sealed class CraftingTools(CraftingData data)
 
         var goal = goals is { Length: > 0 } ? KeysOf(item).Where(key => goals.Any(name => OrbComparison.Matches(key.Kind, key.Name, name)))
             .Select(key => $"{key.Kind} {key.Name}").ToList() : GoalOf(item);
-        if (goal.Count == 0)
-            return "Keine Ziel-Mods. Frag nach den Zielen oder übergib goals.";
         var present = item.Affixes.Select(affix => affix.Key).ToHashSet();
+        if (goal.Count == 0)
+            return $"Keine Ziel-Mods. Übergib goals: {string.Join(", ", item.Pool.Mods.Select(mod => $"{mod.Kind} {mod.Name}").Where(key => !present.Contains(key)).Distinct())}";
         var missing = goal.Where(key => !present.Contains(key)).ToHashSet();
 
         var costs = new Dictionary<string, double?>();
@@ -106,7 +108,7 @@ internal sealed class CraftingTools(CraftingData data)
             var (choice, outcome) = entry;
             var hits = choice.Essence is { } essence
                 ? missing.Contains($"{essence.Kind} {essence.Name}")
-                    ? [new ModOdds(essence.Name, essence.Kind, 1, [])] : new List<ModOdds>()
+                    ? [Certain(essence)] : new List<ModOdds>()
                 : outcome.Mods.Where(mod => missing.Contains(mod.Key)).ToList();
             double? chance = hits.Count == 0 ? 0 : hits.Any(hit => hit.Chance is null) ? null : hits.Sum(hit => hit.Chance);
             var prices = choice.Items.Select(Cost).ToList();
@@ -151,9 +153,13 @@ internal sealed class CraftingTools(CraftingData data)
             missingGoals = missing,
             essenceGoals = CraftingOrbs.EssencesFor(item).Where(essence => missing.Contains($"{essence.Kind} {essence.Name}")
                 && !item.Pool.Mods.Any(mod => mod.Kind == essence.Kind && mod.Name == essence.Name)).Select(essence => essence.Source),
+            // Je Orb das günstigste und das sicherste zuerst, damit die Kürzung beide lässt
             options = rows.Where(row => row.Chance > 0).OrderBy(row => row.PerHit ?? double.MaxValue)
-                .GroupBy(row => row.Choice.Orb.Label).SelectMany(group => group.Take(MostPerOrb))
-                .OrderBy(row => row.PerHit ?? double.MaxValue).Take(MostOptions).Select(Row),
+                .GroupBy(row => row.Choice.Orb.Label)
+                .SelectMany(group => new[] { group.First(), group.MinBy(row => Percent(row.Loss)) }.Concat(group)
+                    .DistinctBy(row => row.Choice).Take(MostPerOrb).Select((row, rank) => (Row: row, Rank: rank)))
+                .OrderBy(entry => entry.Rank).ThenBy(entry => entry.Row.PerHit ?? double.MaxValue).Take(MostOptions).Select(entry => entry.Row)
+                .OrderBy(row => row.PerHit ?? double.MaxValue).Select(Row),
             unknown = rows.Where(row => row.Chance is null).OrderBy(row => row.Cost ?? double.MaxValue).Take(MostPerOrb).Select(Row),
             removals = rows.Where(row => row.Choice.Orb.Effect == OrbEffect.Remove).OrderBy(row => row.Cost ?? double.MaxValue).Select(Row),
         });
@@ -174,11 +180,12 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Essence name for the Essence orb")] string? essence = null,
         [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null,
         [Description(RemovedHelp)] string[]? removed = null,
-        [Description(AddedHelp)] string[]? added = null)
+        [Description(AddedHelp)] string[]? added = null,
+        [Description(ReforgedHelp)] string[]? reforged = null)
     {
         if (data.LoadItem().Item is not { } current)
             return NoItem;
-        var (item, changeProblem) = OrbComparison.Change(current, removed, added);
+        var (item, changeProblem) = OrbComparison.Change(current, removed, added, reforged);
         if (changeProblem is not null)
             return changeProblem;
 
@@ -191,8 +198,9 @@ internal sealed class CraftingTools(CraftingData data)
         var lordChoice = lord is null ? null : chosen.Lords?.FirstOrDefault(option => Is(option.Label, lord));
         var essenceChoice = essence is null ? null
             : CraftingOrbs.EssencesFor(item).FirstOrDefault(option => option.Source.Contains(essence, StringComparison.OrdinalIgnoreCase));
-        var marked = markedMod is null ? null : item.Affixes.FirstOrDefault(affix => Is(affix.Name, markedMod)
-            || affix.Text.Contains(markedMod, StringComparison.OrdinalIgnoreCase));
+        var canMark = chosen.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark;
+        var marked = markedMod is null ? null : item.Affixes.Where(affix => !canMark || CraftingOrbs.CanMark(chosen, affix))
+            .FirstOrDefault(affix => Is(affix.Name, markedMod) || affix.Text.Contains(markedMod, StringComparison.OrdinalIgnoreCase));
         if (strength is not null && power is null || omen is not null && omenChoice is null || lord is not null && lordChoice is null
             || essence is not null && essenceChoice is null || markedMod is not null && marked is null)
             return "Eine der Angaben passt nicht zu current_item.";
@@ -202,7 +210,7 @@ internal sealed class CraftingTools(CraftingData data)
             return problem;
 
         var goal = GoalOf(item);
-        var mods = outcome.Mods.OrderByDescending(mod => mod.Chance ?? -1).ToList();
+        var mods = chosen.Effect == OrbEffect.Essence ? [Certain(essenceChoice!)] : outcome.Mods.OrderByDescending(mod => mod.Chance ?? -1).ToList();
         var goalMods = mods.Where(mod => goal.Contains(mod.Key)).ToList();
         string[] used = [.. new[] { power?.Item ?? essenceChoice?.Source, omenChoice?.Item, lordChoice?.Item }.OfType<string>()];
         return Write(new
@@ -279,6 +287,9 @@ internal sealed class CraftingTools(CraftingData data)
         using var stream = typeof(CraftingTools).Assembly.GetManifestResourceStream("crafting-regeln.md")!;
         return new StreamReader(stream).ReadToEnd();
     }
+
+    private static ModOdds Certain(SpecialMod essence) => new(essence.Name, essence.Kind, 1,
+        [new TierOdds(new PoolTier(essence.Tier ?? 1, essence.Level, null, essence.Text), true, 1)]);
 
     private List<string> GoalOf(AffixItem item)
     {

@@ -50,7 +50,7 @@ internal static class OrbComparison
     }
 
     // Das Item, wie es nach gedachten Schritten aussähe
-    public static (AffixItem Item, string? Problem) Change(AffixItem item, string[]? removed, string[]? added)
+    public static (AffixItem Item, string? Problem) Change(AffixItem item, string[]? removed, string[]? added, string[]? reforged = null)
     {
         var affixes = item.Affixes.ToList();
         foreach (var name in removed ?? [])
@@ -62,13 +62,13 @@ internal static class OrbComparison
             affixes.Remove(gone);
         }
 
-        foreach (var name in added ?? [])
+        foreach (var name in (added ?? []).Union(reforged ?? [], StringComparer.OrdinalIgnoreCase))
         {
             if (Find(item, name) is not { } affix)
                 return (item, $"{name} gibt es auf dieser Basis mit diesem Item Level nicht. Namen aus mod_pool nehmen.");
             if (affixes.Any(other => other.Groups.Intersect(affix.Groups).Any()))
                 return (item, $"{name} geht nicht zusammen mit einem vorhandenen Mod.");
-            affixes.Add(affix);
+            affixes.Add(reforged?.Contains(name, StringComparer.OrdinalIgnoreCase) == true ? affix with { IsFractured = true } : affix);
         }
 
         bool Fits(bool isMagic) => AffixKind.All.All(kind => affixes.Count(affix => affix.Kind == kind) <= item.SlotsFor(kind, isMagic));
@@ -87,7 +87,8 @@ internal static class OrbComparison
                 return new ItemAffix(mod.Kind, mod.Name, tier.Text, tier.Tier, tier.Level, mod.Groups, false);
         }
         return item.Pool.Specials.FirstOrDefault(mod => mod.Level <= item.Level && Matches(mod.Kind, mod.Name, name)) is { } special
-            ? new ItemAffix(special.Kind, special.Name, special.Text, special.Tier, special.Level, special.Groups, false, special.Source)
+            ? new ItemAffix(special.Kind, special.Name, special.Text, special.Tier, special.Level, special.Groups,
+                special.Source is SpecialMod.BloodSource or SpecialMod.BreachSource, special.Source)
             : null;
     }
 }
