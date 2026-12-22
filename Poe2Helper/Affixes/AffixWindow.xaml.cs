@@ -75,6 +75,22 @@ internal sealed partial class AffixWindow : SideWindow
         _height = Math.Clamp(size?.Height ?? FullHeight, SmallestHeight, _maxHeight);
         if (!double.IsNaN(Body.Height))
             Body.Height = _height;
+        FitName();
+    }
+
+    // Ein Name, der oben nicht ganz passt, bekommt eine eigene Zeile
+    private void FitName()
+    {
+        double needed = 0;
+        foreach (UIElement part in Header.Children)
+        {
+            part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            needed += part.DesiredSize.Width;
+        }
+        var fits = needed <= Width - Header.Margin.Left - Header.Margin.Right - 2 * Body.BorderThickness.Left;
+        DockPanel.SetDock(ItemName, fits ? Dock.Left : Dock.Bottom);
+        ItemName.Margin = new Thickness(0, 0, 12, fits ? 0 : 6);
+        LevelText.HorizontalAlignment = fits ? HorizontalAlignment.Right : HorizontalAlignment.Left;
     }
 
     // Kurz bei Annulment und korrumpierten Items, dann nur in der Breite
@@ -84,6 +100,7 @@ internal sealed partial class AffixWindow : SideWindow
     {
         Width = Math.Clamp(width, SmallestWidth, _maxWidth);
         OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
+        FitName();
         if (!double.IsNaN(Body.Height))
             Body.Height = _height = Math.Clamp(height, SmallestHeight, _maxHeight);
         return new Size(Width, _height);
@@ -103,6 +120,7 @@ internal sealed partial class AffixWindow : SideWindow
             _ => "Claude fragen",
         };
         AnswerButton.Visibility = VisibleWhen(hasOther);
+        FitName();
     }
 
     // unwanted: die gemerkten Kreuze, falls es ein anderes Item ist. isOther: sicher ein anderes. Gibt zurück, ob es noch dasselbe Item ist.
@@ -129,7 +147,8 @@ internal sealed partial class AffixWindow : SideWindow
             _unwanted = item.Affixes.Where(affix => !affix.IsFractured && unwanted.Contains(affix.Key)).Select(affix => affix.Identity).ToHashSet();
             Search.Clear();
         }
-        _unwanted.IntersectWith(item.Affixes.Select(affix => affix.Identity));
+        // Ein Fractured Mod kann nicht mehr weg
+        _unwanted.IntersectWith(item.Affixes.Where(affix => !affix.IsFractured).Select(affix => affix.Identity));
         _item = item;
         AskButton.Visibility = VisibleWhen(ClaudeCode.Find() is not null);
 
@@ -156,6 +175,7 @@ internal sealed partial class AffixWindow : SideWindow
             return;
         ItemName.Text = item.Name;
         ItemLevel.Text = item.Level.ToString();
+        FitName();
 
         var orbs = CraftingOrbs.For(item);
         var current = orbs.FirstOrDefault(orb => orb.Label == _orb);
@@ -282,12 +302,12 @@ internal sealed partial class AffixWindow : SideWindow
     private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb? current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
     {
         OrbRow.Children.Clear();
-        var star = new Path
+        var list = new Path
         {
-            Data = Geometry.Parse("M12,3.5 L14.6,8.9 20.5,9.7 16.2,13.8 17.2,19.7 12,16.9 6.8,19.7 7.8,13.8 3.5,9.7 9.4,8.9 Z"),
-            Width = 28, Height = 28, Margin = new Thickness(7), Stretch = Stretch.Uniform, Fill = Find("AccentBrush"),
+            Data = Geometry.Parse("M0,0 H3 V3 H0 Z M7,0 H26 V3 H7 Z M0,8 H3 V11 H0 Z M7,8 H26 V11 H7 Z M0,16 H3 V19 H0 Z M7,16 H26 V19 H7 Z"),
+            Width = 26, Height = 19, Margin = new Thickness(0, 12, 0, 11), Fill = Find("TextBrush"),
         };
-        AddOrb(AllMods, star, true);
+        AddOrb(AllMods, list, true);
         foreach (var orb in orbs)
         {
             var isUsable = IsUsable(item, orb);
@@ -448,7 +468,10 @@ internal sealed partial class AffixWindow : SideWindow
         }
         var name = CreateText(mod.Name, 17);
         if (source is not null)
+        {
             name.TextWrapping = TextWrapping.Wrap;
+            name.Margin = new Thickness(0, 6, 0, 6);
+        }
         content.Children.Add(name);
 
         var key = mod.Key + source;
@@ -474,11 +497,15 @@ internal sealed partial class AffixWindow : SideWindow
             var result = tier.Level > item.Level ? $"Level {tier.Level}" : isPossible ? Percent(chance) : "–";
             var row = new DockPanel { MinHeight = 30 };
             AddRight(row, CreateNumber(result, ink, 16, TextAlignment.Right), 74);
-            var number = CreateNumber($"T{tier.Tier}", ink, 16);
-            number.Width = 40;
-            row.Children.Add(number);
+            if (TierLabel(tier) is { Length: > 0 } label)
+            {
+                var number = CreateNumber(label, ink, 16);
+                number.Width = 40;
+                row.Children.Add(number);
+            }
             var text = CreateText(tier.Text, 16);
             text.TextWrapping = TextWrapping.Wrap;
+            text.Margin = new Thickness(0, 4, 0, 4);
             text.Foreground = Find(ink);
             row.Children.Add(text);
             area.Children.Add(row);
@@ -527,9 +554,8 @@ internal sealed partial class AffixWindow : SideWindow
             return;
         _orb = orb.Label;
         _openMod = null;
-        var strength = orb.Strengths.ToList().FindIndex(option => Same(option.Label, step.Strength));
-        if (strength >= 0)
-            _strength = strength;
+        // Ohne Angabe meint Claude die erste
+        _strength = Math.Max(0, orb.Strengths.ToList().FindIndex(option => Same(option.Label, step.Strength)));
         _omen = orb.Omens.FirstOrDefault(option => Same(option.Label, step.Omen))?.Label;
         _lord = orb.Lords?.FirstOrDefault(option => Same(option.Label, step.Lord))?.Label;
         if (step.Essence is { } essence)
@@ -614,11 +640,16 @@ internal sealed partial class AffixWindow : SideWindow
 
     private static Visibility VisibleWhen(bool isVisible) => isVisible ? Visibility.Visible : Visibility.Collapsed;
 
-    private static string TierRange(ModOdds mod)
+    private string TierRange(ModOdds mod)
     {
-        var tiers = mod.Tiers.Where(tier => tier.IsPossible).Select(tier => tier.Tier.Tier).ToList();
-        return tiers.Count > 1 ? $"T{tiers.Min()}–{tiers.Max()}" : $"T{tiers[0]}";
+        var tiers = mod.Tiers.Where(tier => tier.IsPossible).Select(tier => tier.Tier).ToList();
+        return tiers.Count > 1 ? $"T{tiers.Min(tier => tier.Tier)}–{tiers.Max(tier => tier.Tier)}" : TierLabel(tiers[0]);
     }
+
+    // Leer bei Mods aus Essence, Knochen oder Bloodvial, die kein Orb bringt
+    private string TierLabel(PoolTier tier) =>
+        _item!.Pool.Mods.Any(mod => mod.Tiers.Any(known => known.Tier == tier.Tier && known.Text == tier.Text))
+        || _item.Pool.Specials.Any(mod => mod.Tier == tier.Tier && mod.Text == tier.Text) ? $"T{tier.Tier}" : "";
 
     private static string Percent(double? chance) => chance switch
     {

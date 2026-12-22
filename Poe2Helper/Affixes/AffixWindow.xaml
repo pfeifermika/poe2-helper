@@ -170,7 +170,9 @@
 
     <Border x:Name="Body" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
         <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="16,4,4,0">
+            <DockPanel x:Name="Header" DockPanel.Dock="Top" Margin="16,4,4,0">
+                <TextBlock x:Name="ItemName" Margin="0,0,12,0" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="Schließen"
                         AutomationProperties.Name="Schließen" Click="OnCloseClick" />
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Einstellungen"
@@ -188,11 +190,9 @@
                         </StackPanel>
                     </Border>
                 </Button>
-                <TextBlock DockPanel.Dock="Right" Margin="12,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
+                <TextBlock x:Name="LevelText" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}">
                     <Run Text="Item Level" /> <Run x:Name="ItemLevel" FontFamily="{StaticResource NumberFont}" />
                 </TextBlock>
-                <TextBlock x:Name="ItemName" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
             </DockPanel>
             <Button x:Name="AnswerButton" DockPanel.Dock="Top" Margin="8,4,8,8" Style="{StaticResource RowButton}"
                     Visibility="Collapsed" Click="OnAnswerClick">
