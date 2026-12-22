@@ -9,7 +9,7 @@ internal sealed record League(string Name, bool IsCurrent);
 
 internal sealed record ItemKind(string Category, string? Image);
 
-internal sealed class Catalog
+internal sealed record Catalog
 {
     public const string OtherCategory = "Sonstiges";
     public const string UniqueCategory = "Uniques";
@@ -76,12 +76,18 @@ internal static class CatalogSource
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("image")] string? Image);
 
-    public static async Task<Catalog> LoadNamesAsync(Catalog previous, CancellationToken token)
+    public static async Task<Catalog> LoadLeaguesAsync(Catalog previous, CancellationToken token)
     {
         var index = await Client.GetFromJsonAsync<IndexState>(LeaguesUrl, token);
-        var leagues = index?.Leagues ?? [];
-        var current = leagues.FirstOrDefault(l => l is { Indexed: true, Hardcore: false }) ?? leagues.FirstOrDefault();
+        var leagues = (index?.Leagues ?? []).Where(l => l is { Name.Length: > 0 }).ToList();
+        if (leagues.Count == 0)
+            return previous;
+        var current = leagues.Find(l => l is { Indexed: true, Hardcore: false }) ?? leagues[0];
+        return previous with { Leagues = leagues.Select(l => new League(l.Name, l == current)).ToList() };
+    }
 
+    public static async Task<Catalog> LoadNamesAsync(Catalog previous, CancellationToken token)
+    {
         await using var stream = await Client.GetStreamAsync(NamesUrl, token);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
         var names = new Dictionary<string, string>();
@@ -90,16 +96,10 @@ internal static class CatalogSource
             if (item.Value.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } text)
                 names[item.Name] = text;
         }
+        if (!names.ContainsKey(Orbs.Divine))
+            throw new JsonException("Keine Namen");
 
-        return new Catalog
-        {
-            NamesLoadedAt = DateTimeOffset.UtcNow,
-            KindsLoadedAt = previous.KindsLoadedAt,
-            KindTypes = previous.KindTypes,
-            Leagues = leagues.Select(l => new League(l.Name, l == current)).ToList(),
-            Names = names,
-            Kinds = previous.Kinds,
-        };
+        return previous with { NamesLoadedAt = DateTimeOffset.UtcNow, Names = names };
     }
 
     // Neue Kategorien sollen nicht erst nach einem Tag kommen
@@ -112,19 +112,11 @@ internal static class CatalogSource
         {
             var url = $"{KindsUrl}?league={Uri.EscapeDataString(league)}&type={type}";
             var overview = await Client.GetFromJsonAsync<Overview>(url, token);
-            foreach (var item in overview?.Items ?? [])
+            foreach (var item in (overview?.Items ?? []).Where(i => i is { Name.Length: > 0 }))
                 kinds[item.Name] = new ItemKind(category, item.Image);
             await Task.Delay(300, token);
         }
 
-        return new Catalog
-        {
-            NamesLoadedAt = previous.NamesLoadedAt,
-            KindsLoadedAt = DateTimeOffset.UtcNow,
-            KindTypes = [.. Types.Select(t => t.Type)],
-            Leagues = previous.Leagues,
-            Names = previous.Names,
-            Kinds = kinds,
-        };
+        return previous with { KindsLoadedAt = DateTimeOffset.UtcNow, KindTypes = [.. Types.Select(t => t.Type)], Kinds = kinds };
     }
 }

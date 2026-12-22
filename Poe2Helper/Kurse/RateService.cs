@@ -62,11 +62,16 @@ internal sealed class RateService : IDisposable
     {
         _settings.League = league;
         _settings.Save();
+        DropOtherLeague();
+        Refresh();
+    }
+
+    private void DropOtherLeague()
+    {
         if (Rates?.League != League)
             Rates = null;
         if (Uniques?.League != League)
             Uniques = null;
-        Refresh();
     }
 
     public async void Refresh()
@@ -110,10 +115,12 @@ internal sealed class RateService : IDisposable
         IsLoading = true;
         Changed?.Invoke();
 
+        await TryAsync(async () => SetCatalog(await Task.Run(() => CatalogSource.LoadLeaguesAsync(Catalog, token), token)), token);
+        DropOtherLeague();
         if (DateTimeOffset.UtcNow - Catalog.NamesLoadedAt > CatalogAge)
             await TryAsync(async () => SetCatalog(await Task.Run(() => CatalogSource.LoadNamesAsync(Catalog, token), token)), token);
 
-        HasFailed = League is not { } league || !await TryAsync(() => LoadRatesAsync(league, token), token);
+        HasFailed = League is not { } league || Catalog.Names.Count == 0 || !await TryAsync(() => LoadRatesAsync(league, token), token);
         IsLoading = _runAgain;
         Changed?.Invoke();
 
@@ -146,6 +153,8 @@ internal sealed class RateService : IDisposable
         var hour = latest.AddHours(1 - MaxHours);
         if (table is not null && table.Hour >= hour)
             hour = table.Hour.AddHours(1);
+        // Auch eine Stunde ohne Handel in dieser Liga zählt als geladen
+        var reached = table?.Hour;
 
         for (; hour <= latest; hour = hour.AddHours(1))
         {
@@ -156,13 +165,13 @@ internal sealed class RateService : IDisposable
                 return;
             table = RateTable.Merge(table, league, requested, markets);
             Rates = table;
+            reached = requested;
         }
 
-        if (table is null)
-            return;
-        if (table.Hour == latest)
+        if (reached == latest)
             _nextAttempt = latest.AddHours(2) + PublishDelay;
-        Storage.Save(RatesFile, table);
+        if (table is not null)
+            Storage.Save(RatesFile, table);
     }
 
     private async Task LoadUniquesAsync(string league, CancellationToken token)
@@ -194,8 +203,8 @@ internal sealed class RateService : IDisposable
             _nextAttempt = BlockedUntil.Value;
             return false;
         }
-        catch (Exception e) when (!token.IsCancellationRequested
-            && e is HttpRequestException or OperationCanceledException or JsonException or IOException or UnauthorizedAccessException)
+        // Auch unerwartete Daten dürfen die App nicht beenden
+        catch (Exception) when (!token.IsCancellationRequested)
         {
             return false;
         }

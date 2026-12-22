@@ -59,7 +59,7 @@ internal static class UniqueSource
             {
                 var factor = DivinePerPrimary(overview.Core);
                 prices.AddRange(overview.Lines
-                    .Where(line => line.Value > 0)
+                    .Where(line => line is { Name.Length: > 0, Value: > 0 })
                     .Select(line => new UniquePrice(line.Name, line.BaseType, line.Value!.Value * factor, line.Listings ?? 0, line.Image)));
             }
             await Task.Delay(300, token);

@@ -45,6 +45,20 @@
             <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
         </Style>
 
+        <Style x:Key="UnitIcon" TargetType="Image" BasedOn="{StaticResource Icon}">
+            <Style.Triggers>
+                <Trigger Property="Source" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="UnitName" TargetType="Run">
+            <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+
         <Style x:Key="SwapArrow" TargetType="Path">
             <Setter Property="Data" Value="M7,7 L20,7 M16,3 L20,7 16,11 M17,17 L4,17 M8,13 L4,17 8,21" />
             <Setter Property="Stretch" Value="Uniform" />
@@ -72,11 +86,11 @@
                     ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Click="OnFavoriteClick">
                 <Viewbox StretchDirection="DownOnly">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding FromNumber}" FontSize="22" Style="{StaticResource Number}" />
-                        <Image Style="{StaticResource Icon}" Width="30" Height="30" Margin="8,0,0,0" Source="{Binding FromIcon}" />
+                        <TextBlock FontSize="22" Style="{StaticResource Number}"><Run Text="{Binding From.Number, Mode=OneWay}" /><Run Text="{Binding From.Unit, Mode=OneWay}" Style="{StaticResource UnitName}" /></TextBlock>
+                        <Image Style="{StaticResource UnitIcon}" Width="30" Height="30" Margin="8,0,0,0" Source="{Binding From.Icon}" />
                         <Path Width="18" Margin="12,0" Style="{StaticResource SwapArrow}" />
-                        <TextBlock Text="{Binding ToNumber}" FontSize="22" Style="{StaticResource Number}" />
-                        <Image Style="{StaticResource Icon}" Width="30" Height="30" Margin="8,0,0,0" Source="{Binding ToIcon}" />
+                        <TextBlock FontSize="22" Style="{StaticResource Number}"><Run Text="{Binding To.Number, Mode=OneWay}" /><Run Text="{Binding To.Unit, Mode=OneWay}" Style="{StaticResource UnitName}" /></TextBlock>
+                        <Image Style="{StaticResource UnitIcon}" Width="30" Height="30" Margin="8,0,0,0" Source="{Binding To.Icon}" />
                     </StackPanel>
                 </Viewbox>
             </Button>
@@ -95,12 +109,12 @@
 
         <DataTemplate DataType="{x:Type local:OtherValueView}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3">
-                <TextBlock Text="{Binding Value.Number}" Style="{StaticResource SmallNumber}" />
-                <Image Style="{StaticResource Icon}" Width="32" Height="32" Margin="8,0,0,0" Source="{Binding Value.Icon}" ToolTip="{Binding Value.Name}" />
+                <TextBlock Style="{StaticResource SmallNumber}"><Run Text="{Binding Value.Number, Mode=OneWay}" /><Run Text="{Binding Value.Unit, Mode=OneWay}" Style="{StaticResource UnitName}" /></TextBlock>
+                <Image Style="{StaticResource UnitIcon}" Width="32" Height="32" Margin="8,0,0,0" Source="{Binding Value.Icon}" ToolTip="{Binding Value.Name}" />
                 <StackPanel Orientation="Horizontal" Visibility="{Binding CounterVisibility}">
                     <Path Width="13" Margin="8,0" Style="{StaticResource SwapArrow}" Stroke="{StaticResource MutedBrush}" />
-                    <TextBlock Text="{Binding Counter.Number}" Style="{StaticResource SmallNumber}" />
-                    <Image Style="{StaticResource Icon}" Width="32" Height="32" Margin="8,0,0,0" Source="{Binding Counter.Icon}" ToolTip="{Binding Counter.Name}" />
+                    <TextBlock Style="{StaticResource SmallNumber}"><Run Text="{Binding Counter.Number, Mode=OneWay}" /><Run Text="{Binding Counter.Unit, Mode=OneWay}" Style="{StaticResource UnitName}" /></TextBlock>
+                    <Image Style="{StaticResource UnitIcon}" Width="32" Height="32" Margin="8,0,0,0" Source="{Binding Counter.Icon}" ToolTip="{Binding Counter.Name}" />
                 </StackPanel>
             </StackPanel>
         </DataTemplate>
@@ -121,7 +135,7 @@
                     <Image Style="{StaticResource Icon}" Width="36" Height="36" Source="{Binding Icon}" />
                     <TextBlock Grid.Column="1" Margin="8,0,12,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
                                TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Detail, Mode=OneWay}" FontSize="15" /></TextBlock>
-                    <TextBlock Grid.Column="2" Text="{Binding Price}" Style="{StaticResource SmallNumber}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource SmallNumber}"><Run Text="{Binding Price, Mode=OneWay}" /><Run Text="{Binding Unit, Mode=OneWay}" Style="{StaticResource UnitName}" /></TextBlock>
                     <Image Style="{StaticResource Icon}" Grid.Column="3" Width="32" Height="32" HorizontalAlignment="Right" Source="{Binding UnitIcon}"
                            ToolTip="{Binding UnitName}" />
                 </Grid>

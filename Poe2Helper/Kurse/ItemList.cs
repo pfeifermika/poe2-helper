@@ -93,13 +93,11 @@ internal sealed partial class ItemList
 
     public ExchangeItem UnitFor(ExchangeItem item, double amount) => _byId[Rates.UnitFor(item.Id, item.Price.Exalted * amount)];
 
-    // Summe mehrerer Beträge, in der Zieleinheit oder der passenden
-    public (double Value, ExchangeItem Unit) Sum(IReadOnlyList<Query> queries)
-    {
-        var exalted = queries.Sum(q => q.Amount * q.Matches[0].Price.Exalted);
-        var unit = queries[^1].Target ?? _byId[Rates.UnitFor(exalted)];
-        return (exalted / unit.Price.Exalted, unit);
-    }
+    // Für eine Summe die Zieleinheit oder die passende
+    public ExchangeItem UnitFor(IReadOnlyList<Query> queries) =>
+        queries[^1].Target ?? _byId[Rates.UnitFor(queries.Sum(q => q.Amount * q.Matches[0].Price.Exalted))];
+
+    public double Sum(IReadOnlyList<Query> queries, ExchangeItem unit) => queries.Sum(q => q.Amount * Rate(q.Matches[0], unit));
 
     public ExchangeItem? Find(string? id) => id is null ? null : _byId.GetValueOrDefault(id);
 
@@ -226,7 +224,7 @@ internal sealed partial class ItemList
         else if (ThousandsPattern().IsMatch(number))
             number = number.Replace(".", "");
 
-        return double.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) && amount > 0
+        return double.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
             ? amount * factor
             : 1;
     }
@@ -240,6 +238,6 @@ internal sealed partial class ItemList
     [GeneratedRegex("^(Lesser|Greater|Perfect) ")]
     private static partial Regex VariantPattern();
 
-    [GeneratedRegex(@"^\d{1,3}(\.\d{3})+$")]
+    [GeneratedRegex(@"^[1-9]\d{0,2}(\.\d{3})+$")]
     private static partial Regex ThousandsPattern();
 }

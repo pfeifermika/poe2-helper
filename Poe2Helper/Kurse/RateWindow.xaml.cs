@@ -118,7 +118,7 @@ internal sealed partial class RateWindow : Window
             {
                 var (fromNumber, toNumber) = Ratio(_items.Rate(from, to));
                 _favorites.Add(new FavoriteView(favorite, $"{from.Name} in {to.Name}",
-                    fromNumber, toNumber, _icons.Get(from.Image), _icons.Get(to.Image)));
+                    CreateAmount(fromNumber, from), CreateAmount(toNumber, to)));
             }
         }
         NoFavorites.Visibility = _items is not null && _favorites.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -258,14 +258,14 @@ internal sealed partial class RateWindow : Window
         if (_items is not { } list)
             return;
 
-        var (value, unit) = list.Sum(queries);
+        var unit = list.UnitFor(queries);
         AnswerName.Visibility = Visibility.Collapsed;
         AnswerParts.ItemsSource = queries
             .Select((q, i) => CreateAmount(NumberText.Amount(q.Amount), q.Matches[0]) with { HasPlus = i > 0 })
             .ToList();
         AnswerArrow.Visibility = Visibility.Visible;
-        ShowValue(value, unit);
-        OtherValues.ItemsSource = CreateOthers(OtherUnits(list, unit, null).Select(other => (other, value * list.Rate(unit, other))));
+        ShowValue(list.Sum(queries, unit), unit);
+        OtherValues.ItemsSource = CreateOthers(OtherUnits(list, unit, null).Select(other => (other, list.Sum(queries, other))));
         Answer.Visibility = Visibility.Visible;
         ShowStar(null);
     }
@@ -324,12 +324,12 @@ internal sealed partial class RateWindow : Window
         if (failed && _service.BlockedUntil is { } blocked)
             Status.Text = $"GGG erlaubt erst ab {blocked.ToLocalTime():HH:mm} Uhr neue Abfragen.";
         else if (failed)
-            Status.Text = time is null ? "Kurse konnten nicht geladen werden." : $"GGG antwortet nicht. Kurse von {time} Uhr.";
+            Status.Text = time is null ? "Kurse konnten nicht geladen werden." : $"Laden fehlgeschlagen. Stand {time} Uhr";
         else
             Status.Text = time is null ? "" : $"Stand {time} Uhr";
 
         Status.Foreground = (Brush)FindResource(failed ? "ErrorBrush" : "MutedBrush");
-        Retry.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        Retry.Visibility = VisibleIf(failed && _service.BlockedUntil is null);
     }
 
     // Tauscht nur zwei Zeilen, damit die Liste nicht springt

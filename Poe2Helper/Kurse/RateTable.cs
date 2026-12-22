@@ -47,6 +47,10 @@ internal sealed class RateTable
 
     public static RateTable? Merge(RateTable? previous, string league, DateTimeOffset hour, IReadOnlyList<Market> markets)
     {
+        // Nach dem Ende einer Liga gibt es keine Märkte mehr, der Stand bleibt dann alt
+        if (markets.Count == 0)
+            return previous;
+
         var divine = DirectRate(markets, Orbs.Divine, Orbs.Exalted) ?? previous?.Prices[Orbs.Divine].Exalted;
         var chaos = DirectRate(markets, Orbs.Chaos, Orbs.Exalted) ?? previous?.Prices[Orbs.Chaos].Exalted;
         if (divine is null || chaos is null)

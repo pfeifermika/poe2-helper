@@ -8,7 +8,7 @@ internal static class NumberText
 
     public static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
-    public static string Amount(double value) => value.ToString("#,0.##", German);
+    public static string Amount(double value) => value.ToString("#,0.###", German);
 
     public static string Rate(double value)
     {
@@ -23,6 +23,7 @@ internal static class NumberText
             >= 10 => value.ToString("0.#", German),
             >= 0.1 => value.ToString("0.##", German),
             >= Smallest => value.ToString("0.###", German),
+            0 => "0",
             _ => "< 0,01",
         };
     }

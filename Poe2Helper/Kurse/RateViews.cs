@@ -3,13 +3,13 @@ using System.Windows.Media;
 
 namespace Poe2Helper.Kurse;
 
-internal sealed record FavoriteView(
-    Favorite Favorite, string Name, string FromNumber, string ToNumber, ImageSource? FromIcon, ImageSource? ToIcon);
+internal sealed record FavoriteView(Favorite Favorite, string Name, AmountView From, AmountView To);
 
 // Ohne Bild steht der Name da
 internal sealed record AmountView(string Number, string Name, ImageSource? Icon, bool HasPlus = false)
 {
     public Visibility PlusVisibility => HasPlus ? Visibility.Visible : Visibility.Collapsed;
+    public string Unit => Icon is null ? $"  {Name}" : "";
     public Visibility NameVisibility => Icon is null ? Visibility.Visible : Visibility.Collapsed;
 }
 
@@ -28,6 +28,7 @@ internal sealed class PriceRow(ExchangeItem item, string name, string detail, st
     public string Detail { get; } = detail;
     public string Price { get; } = price;
     public string UnitName => unit.Name;
+    public string Unit => UnitIcon is null ? $"  {unit.Name}" : "";
     public ImageSource? Icon => icons.Get(Item.Image);
     public ImageSource? UnitIcon => icons.Get(unit.Image);
 }
