@@ -2,11 +2,13 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace Poe2Helper;
 
 // Fängt eine Tastenkombination ab, bevor das Spiel sie sieht. Nur ein frischer Druck zählt:
 // Wer mit WASD schon D hält und dann Strg drückt, läuft weiter.
+// Läuft in einem eigenen Thread: Hängt die App, würde sonst jede Taste im System warten.
 internal sealed class KeyCatcher : IDisposable
 {
     private const int WH_KEYBOARD_LL = 13;
@@ -15,6 +17,7 @@ internal sealed class KeyCatcher : IDisposable
     private const uint LLKHF_INJECTED = 0x10;
 
     private readonly HookProc _callback;
+    private readonly Dispatcher _thread = StartThread();
     private IntPtr _hook;
     private SynchronizationContext? _context;
     private uint _key;
@@ -28,17 +31,40 @@ internal sealed class KeyCatcher : IDisposable
 
     public void Start(KeyCombo combo)
     {
+        var context = SynchronizationContext.Current;
+        _thread.BeginInvoke(() => Install(combo, context));
+    }
+
+    public void Stop() => _thread.BeginInvoke(Uninstall);
+
+    private static Dispatcher StartThread()
+    {
+        var started = new TaskCompletionSource<Dispatcher>();
+        new Thread(() =>
+        {
+            started.SetResult(Dispatcher.CurrentDispatcher);
+            Dispatcher.Run();
+        }) { IsBackground = true, Name = nameof(KeyCatcher) }.Start();
+        return started.Task.Result;
+    }
+
+    private void Install(KeyCombo combo, SynchronizationContext? context)
+    {
         _key = (uint)KeyInterop.VirtualKeyFromKey(combo.Key);
         _modifiers = combo.Modifiers;
         if (_hook != IntPtr.Zero)
             return;
-        _context = SynchronizationContext.Current;
+        _context = context;
         _hook = SetWindowsHookEx(WH_KEYBOARD_LL, _callback, GetModuleHandle(null), 0);
         if (_hook == IntPtr.Zero)
-            throw new Win32Exception();
+        {
+            // Hier geworfen würde der Fehler die App beenden
+            var error = new Win32Exception();
+            _context?.Post(_ => throw error, null);
+        }
     }
 
-    public void Stop()
+    private void Uninstall()
     {
         if (_hook == IntPtr.Zero)
             return;
@@ -97,7 +123,11 @@ internal sealed class KeyCatcher : IDisposable
         return held;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _thread.BeginInvokeShutdown(DispatcherPriority.Normal);
+    }
 
     private delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
 
