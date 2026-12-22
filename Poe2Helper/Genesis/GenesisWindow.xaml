@@ -10,8 +10,6 @@
     <local:SideWindow.Resources>
         <SolidColorBrush x:Key="ExtraBrush" Color="#5FB4E5" />
 
-        <Style TargetType="ToolTip" BasedOn="{StaticResource DarkToolTip}" />
-
         <Style x:Key="PlanButton" TargetType="RadioButton">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />

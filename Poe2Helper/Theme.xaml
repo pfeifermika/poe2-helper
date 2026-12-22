@@ -22,7 +22,7 @@
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="NumberFont">Bahnschrift</FontFamily>
 
-    <Style x:Key="DarkToolTip" TargetType="ToolTip">
+    <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
