@@ -79,6 +79,8 @@ internal sealed class MirrorBody : Grid
         _light.BeginAnimation(TranslateTransform.XProperty, animation);
     }
 
+    public void StopShine() => _light.BeginAnimation(TranslateTransform.XProperty, null);
+
     // Füllt den Mirror von unten mit Farbe, part von 0 bis 1
     public void Fill(double part) =>
         _color.BeginAnimation(RectangleGeometry.RectProperty, new RectAnimation(

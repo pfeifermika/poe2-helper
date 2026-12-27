@@ -4,7 +4,7 @@ using Velopack.Sources;
 
 namespace Poe2Helper;
 
-// Lädt neue Versionen von GitHub. Installiert werden sie beim nächsten Start der App oder sofort auf Klick.
+// Lädt neue Versionen von GitHub. Beim Start der App werden sie gleich installiert, später gefundene beim nächsten Start oder auf Klick.
 internal sealed class AppUpdates : IDisposable
 {
     // Steht nach dem Installieren vor der neuen Version
@@ -44,7 +44,7 @@ internal sealed class AppUpdates : IDisposable
         };
     }
 
-    // Die erste Suche startet UpdateOverlay
+    // Die erste Suche läuft schon vor dem Start, in UpdateOverlay
     public void Start()
     {
         if (IsAvailable)

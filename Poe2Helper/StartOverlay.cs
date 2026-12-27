@@ -26,8 +26,8 @@ internal sealed class StartOverlay : MirrorOverlay
 
     public OnOffSetting OnOff { get; }
 
-    // Solange wartet die Einblendung
-    public bool IsPaused { get; set; }
+    // Bis der Mirror vom Start der App weg ist
+    public bool IsPaused { get; set; } = true;
 
     // findKeys: was beim allerersten Mal dabeisteht, findTaken: Tasten, die ein anderes Programm hat
     public StartOverlay(AppSettings settings, Func<IEnumerable<IKeySetting>> findKeys, Func<IReadOnlyList<KeyCombo>> findTaken)
