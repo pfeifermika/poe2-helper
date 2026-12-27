@@ -30,14 +30,22 @@ internal static class GameWindow
             : null;
     }
 
-    // Installationsordner des Spiels im Vordergrund
-    public static string? FindFolder()
+    // Prozess des Spiels im Vordergrund, nach jedem Spielstart ein anderer
+    public static uint? FindProcess()
     {
         var window = GetForegroundWindow();
         if (!IsGame(window))
             return null;
-
         GetWindowThreadProcessId(window, out var id);
+        return id;
+    }
+
+    // Installationsordner des Spiels im Vordergrund
+    public static string? FindFolder()
+    {
+        if (FindProcess() is not { } id)
+            return null;
+
         try
         {
             using var process = Process.GetProcessById((int)id);

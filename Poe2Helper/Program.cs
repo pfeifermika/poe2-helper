@@ -15,9 +15,10 @@ internal static class Program
             return;
         }
 
-        // Muss vor dem Rest laufen, bei Installation und Update endet die App hier
+        // Muss vor dem Rest laufen, bei Installation und Update endet die App hier.
+        // Geladene Updates installiert UpdateOverlay, Velopack würde dabei ein eigenes Fenster zeigen.
         var isFirstRun = false;
-        VelopackApp.Build().OnFirstRun(_ => isFirstRun = true).OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
+        VelopackApp.Build().SetAutoApplyOnStartup(false).OnFirstRun(_ => isFirstRun = true).OnBeforeUninstallFastCallback(_ => Autostart.IsEnabled = false).Run();
 
         using var mutex = new Mutex(true, @"Local\Poe2Helper", out var isFirstInstance);
         using var secondStart = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Poe2Helper.SecondStart");
@@ -40,10 +41,8 @@ internal static class Program
         app.Resources.MergedDictionaries.Add(
             new ResourceDictionary { Source = new Uri("pack://application:,,,/Poe2Helper;component/Theme.xaml") });
         using var tray = new TrayApplication(app.Shutdown);
-        if (args is [AppUpdates.InstalledArgument, var version])
-            tray.ShowInstalled(version);
-        else if (isFirstRun)
-            tray.ShowSettings();
+        var installed = args is [AppUpdates.InstalledArgument, var version] ? version : null;
+        app.Dispatcher.BeginInvoke(() => tray.Greet(installed, isFirstRun));
         // Die App hat nur ein Tray-Symbol, ohne Fenster sieht ein Start wie ein Fehler aus
         ThreadPool.RegisterWaitForSingleObject(
             secondStart, (_, _) => app.Dispatcher.BeginInvoke(tray.ShowSettings), null, Timeout.Infinite, executeOnlyOnce: false);

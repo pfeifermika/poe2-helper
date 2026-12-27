@@ -37,7 +37,7 @@ internal sealed partial class SettingsWindow : Window
 
     public SettingsWindow(
         AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
-        HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
+        HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, OnOffSetting startHint, AppUpdates updates)
     {
         InitializeComponent();
         _settings = settings;
@@ -61,6 +61,7 @@ internal sealed partial class SettingsWindow : Window
         BuffKey.Content = buffRow;
         BuffChoice.IsChecked = buffs.OnOff.IsOn;
         AutostartChoice.IsChecked = Autostart.IsEnabled;
+        StartHint.Content = new SwitchRow("Hinweis beim Spielstart", startHint);
         VersionText.Text = $"Version {AppUpdates.Version}";
         UpdateArea.Visibility = updates.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _updates.Changed += ShowUpdate;

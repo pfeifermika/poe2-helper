@@ -40,6 +40,7 @@ internal sealed class CheckKey : IKeySetting, IDisposable
     public KeyCombo Combo { get; private set; }
     public bool IsGameKey => false;
     public OnOffSetting? OnOff => null;
+    public bool IsUsed => _users.Any(user => user.IsOn);
 
     private bool IsGameCopy => Combo == GameCopy;
 
@@ -82,7 +83,7 @@ internal sealed class CheckKey : IKeySetting, IDisposable
 
     private void Apply()
     {
-        _isActive = _isInGame && _users.Any(user => user.IsOn);
+        _isActive = _isInGame && IsUsed;
         _clipboard.SetActive(_isActive);
 
         var isListening = _isActive && IsGameCopy;

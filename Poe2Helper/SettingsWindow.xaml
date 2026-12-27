@@ -304,6 +304,7 @@
                             <TextBlock Text="Mit Windows starten" VerticalAlignment="Center" />
                         </DockPanel>
                     </Border>
+                    <ContentControl x:Name="StartHint" Focusable="False" ContentTemplate="{StaticResource SwitchRow}" />
                     <Border Style="{StaticResource Row}">
                         <DockPanel>
                             <Grid x:Name="UpdateArea" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">

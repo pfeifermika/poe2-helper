@@ -22,6 +22,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly HideoutCommand _hideout;
     private readonly GenesisTree _genesis;
     private readonly BuffTimer _buffs;
+    private readonly StartOverlay _start;
     private readonly AppUpdates _updates;
     private readonly RawKeyboard _keyboard = new();
     private readonly ForegroundWatcher _foreground = new();
@@ -46,6 +47,7 @@ internal sealed class TrayApplication : IDisposable
         _buffs = new BuffTimer(settings, _keyboard);
         _updates = new AppUpdates(exit);
         _hotkeys = [_exchangeRates.Hotkey, _affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
+        _start = new StartOverlay(settings, FindMainKeys, () => _hotkeys.Where(hotkey => hotkey.IsTaken).Select(hotkey => hotkey.Combo).ToList());
 
         _exchangeRates.SettingsRequested += OpenSettings;
         _affixes.SettingsRequested += OpenSettings;
@@ -77,9 +79,6 @@ internal sealed class TrayApplication : IDisposable
             else if (!_genesis.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
         };
-        var warnings = _hotkeys.Select(hotkey => hotkey.Register()).OfType<string>().ToList();
-        if (warnings.Count > 0)
-            _icon.ShowBalloonTip(5000, "PoE2 Helper", string.Join('\n', warnings), ToolTipIcon.Warning);
         _exchangeRates.Start();
         _updates.Start();
     }
@@ -100,6 +99,16 @@ internal sealed class TrayApplication : IDisposable
         _genesis.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
+        _start.SetInGame(isInGame);
+    }
+
+    private IEnumerable<IKeySetting> FindMainKeys()
+    {
+        if (_checkKey.IsUsed)
+            yield return _checkKey;
+        if (_affixes.Hotkey.OnOff is not { IsOn: false })
+            yield return _affixes.Hotkey;
+        yield return _exchangeRates.Hotkey;
     }
 
     private ToolStripMenuItem CreateUpdateItem()
@@ -114,13 +123,21 @@ internal sealed class TrayApplication : IDisposable
         return item;
     }
 
-    // Ohne sichtbares Fenster merkt niemand, dass die App wieder läuft
-    public void ShowInstalled(string version)
+    // installed: die Version, für deren Installation die App gerade neu gestartet ist
+    public async void Greet(string? installed, bool isFirstRun)
     {
-        ShowSettings();
-        _settingsWindow!.ShowMessage(version == AppUpdates.Version
-            ? $"Version {version} ist installiert."
-            : "Update nicht möglich. Bitte später erneut versuchen.");
+        if (isFirstRun)
+            ShowSettings();
+        // Mitten im Spiel sucht die App ohne Anzeige
+        if (isFirstRun || GameWindow.Find() is not null)
+        {
+            if (installed is null && _updates.IsAvailable)
+                await _updates.CheckAsync();
+            return;
+        }
+
+        var overlay = new UpdateOverlay(_updates);
+        await (installed is null ? overlay.SearchAsync() : overlay.ShowInstalledAsync(installed));
     }
 
     // Nach einem Start darf sich die App nicht immer selbst aktivieren und läge sonst hinter anderen Fenstern
@@ -137,7 +154,7 @@ internal sealed class TrayApplication : IDisposable
         {
             _settingsWindow = new SettingsWindow(
                 _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff,
-                _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _updates);
+                _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _start.OnOff, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }

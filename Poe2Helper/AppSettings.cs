@@ -13,6 +13,9 @@ internal sealed class AppSettings
 {
     private const string FileName = "einstellungen.json";
 
+    public bool IsStartHintOn { get; set; } = true;
+    // Die Tasten stehen nur beim allerersten Spielstart dabei
+    public bool HasSeenKeys { get; set; }
     // null = aktuelle Liga
     public string? League { get; set; }
     public KeyCombo Hotkey { get; set; } = KeyCombo.Default;

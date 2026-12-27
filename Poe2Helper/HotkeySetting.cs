@@ -12,6 +12,9 @@ internal sealed class HotkeySetting : IKeySetting, IDisposable
     public bool IsGameKey => false;
     public OnOffSetting? OnOff { get; }
 
+    // Ein anderes Programm hat die Tasten, bekannt erst im Spiel
+    public bool IsTaken { get; private set; }
+
     public event Action? Pressed;
 
     public HotkeySetting(string name, KeyCombo combo, Action<KeyCombo> save, OnOffSetting? onOff = null)
@@ -23,16 +26,6 @@ internal sealed class HotkeySetting : IKeySetting, IDisposable
         if (onOff is not null)
             onOff.Changed += Apply;
         _hotkey.Pressed += () => Pressed?.Invoke();
-    }
-
-    // Gibt die Warnung zurück, wenn die Tasten schon belegt sind
-    public string? Register()
-    {
-        if (OnOff is { IsOn: false })
-            return null;
-        var isFree = _hotkey.Register(Combo);
-        Apply();
-        return isFree ? null : $"{Combo} für {Name} ist schon belegt. In den Einstellungen ändern.";
     }
 
     // Inaktiv gehören die Tasten wieder anderen Programmen
@@ -58,9 +51,9 @@ internal sealed class HotkeySetting : IKeySetting, IDisposable
 
     private void Apply()
     {
-        if (_isActive && OnOff is not { IsOn: false })
-            _hotkey.Register(Combo);
-        else
+        var isWanted = _isActive && OnOff is not { IsOn: false };
+        IsTaken = isWanted && !_hotkey.Register(Combo);
+        if (!isWanted)
             _hotkey.Unregister();
     }
 

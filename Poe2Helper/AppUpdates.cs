@@ -4,7 +4,7 @@ using Velopack.Sources;
 
 namespace Poe2Helper;
 
-// Lädt neue Versionen von GitHub. Velopack installiert sie beim nächsten Start oder sofort auf Klick.
+// Lädt neue Versionen von GitHub. Installiert werden sie beim nächsten Start der App oder sofort auf Klick.
 internal sealed class AppUpdates : IDisposable
 {
     // Steht nach dem Installieren vor der neuen Version
@@ -16,7 +16,7 @@ internal sealed class AppUpdates : IDisposable
 
     private readonly UpdateManager _manager = new(
         new GithubSource("https://github.com/pfeifermika/poe2-helper", accessToken: null, prerelease: false));
-    private readonly DispatcherTimer _timer = new();
+    private readonly DispatcherTimer _timer = new() { Interval = CheckInterval };
     private readonly Action _exit;
     private VelopackAsset? _ready;
 
@@ -27,6 +27,8 @@ internal sealed class AppUpdates : IDisposable
     public string ActionText { get; private set; } = CheckText;
     public bool IsBusy { get; private set; }
     public bool IsReady => _ready is not null;
+    // Die letzte Suche ging schief
+    public bool HasFailed { get; private set; }
     // Prozent, nur beim Laden
     public int? Progress { get; private set; }
 
@@ -37,12 +39,12 @@ internal sealed class AppUpdates : IDisposable
         _exit = exit;
         _timer.Tick += async (_, _) =>
         {
-            _timer.Interval = CheckInterval;
             if (!IsBusy)
                 await CheckAsync();
         };
     }
 
+    // Die erste Suche startet UpdateOverlay
     public void Start()
     {
         if (IsAvailable)
@@ -50,10 +52,11 @@ internal sealed class AppUpdates : IDisposable
     }
 
     // Sucht und lädt ein Update, ein geladenes wird installiert. Gibt die Meldung dazu zurück
-    public async Task<string?> RunAsync() => _ready is null ? await CheckAsync() : Install(_ready);
+    public async Task<string?> RunAsync() => _ready is null ? await CheckAsync() : Install();
 
-    private async Task<string> CheckAsync()
+    public async Task<string> CheckAsync()
     {
+        HasFailed = false;
         Show("Sucht …", isBusy: true);
         string message;
         try
@@ -74,14 +77,20 @@ internal sealed class AppUpdates : IDisposable
         }
         catch (Exception)
         {
-            message = "Update nicht möglich. Bitte später erneut versuchen.";
+            // Vielleicht liegt noch eins vom letzten Mal bereit
+            _ready = _manager.UpdatePendingRestart;
+            HasFailed = _ready is null;
+            message = _ready is null ? "Update nicht möglich. Bitte später erneut versuchen." : $"Version {_ready.Version} ist geladen.";
         }
         Show(_ready is null ? CheckText : "Update installieren", isBusy: false);
         return message;
     }
 
-    private string? Install(VelopackAsset update)
+    // Beendet die App, sonst gibt es die Meldung zurück
+    public string? Install()
     {
+        if (_ready is not { } update)
+            return null;
         try
         {
             _manager.WaitExitThenApplyUpdates(update, silent: true, restart: true, [InstalledArgument, update.Version.ToString()]);
