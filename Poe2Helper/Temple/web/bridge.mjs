@@ -5,8 +5,23 @@ import { readTrays } from './solver/capture-trays.mjs'
 import { applyCapture } from './solver/capture-state.mjs'
 import { decodeLayout, encodeLayout } from './solver/blueprint.mjs'
 import { newEncounter, planEncounter } from './solver/encounters.mjs'
-import { atlasRules, atziriDoor, markSpentUpgrades, place, reachable, royalAtRisk } from './solver/engine.mjs'
+import {
+  atlasRules,
+  atziriDoor,
+  blocksGrowth,
+  eligible,
+  growthTiles,
+  linked,
+  lootValue,
+  markSpentUpgrades,
+  options,
+  place,
+  reachable,
+  royalAtRisk,
+  totals,
+} from './solver/engine.mjs'
 import { biomes, restricted, rooms } from './solver/rooms.mjs'
+import { bossRoute, doorsNeed } from './solver/rush.mjs'
 import { initial, planTurn, restore, roomMedallions } from './solver/state.mjs'
 import { isMatch, layoutOf, roomsIn } from './solver/target.mjs'
 
@@ -144,6 +159,41 @@ function describe(before, after) {
   return [...changes, ...names].join(', ')
 }
 
+// Nach einem Lauf fallen zuerst Enden weg. Auf dem Weg zu Atziri lässt der Solver übrige Räume liegen,
+// als Enden neben dem Weg fangen sie Verluste ab.
+function findBuffers(start, cards, skipped, rules) {
+  const route = bossRoute(start)
+  if (!route.tiles.length) return []
+  // Zwei Spymaster bringen sich um, der Sacrificial Chamber geht nur einmal
+  let left = skipped.filter((n) => !['path', 'spymaster', 'sacrifice'].includes(cards[n].id))
+  let board = start
+  const moves = []
+  while (left.length) {
+    const active = reachable(board)
+    const open = growthTiles(board, active)
+    let best
+    for (const [i, near] of options(board, active)) {
+      if (i === atziriDoor || route.tiles.includes(i)) continue
+      for (const index of left) {
+        if (!eligible(board, i, cards[index], near, active)) continue
+        const next = place(board, i, cards[index], rules.cap)
+        const connected = reachable(next)
+        if (!connected.has(i) || [...active].some((j) => !connected.has(j))) continue
+        if (royalAtRisk(next, connected) || blocksGrowth(next, open) || doorsNeed(next) > doorsNeed(board)) continue
+        const after = bossRoute(next)
+        if (after.cost > route.cost || (after.detour && !route.detour)) continue
+        const score = 1000 * Number(linked(next, i).length === 1) + lootValue(totals(next, connected, rules))
+        if (!best || score > best.score) best = { score, index, i, board: next }
+      }
+    }
+    if (!best) break
+    moves.push({ index: best.index, i: best.i })
+    board = best.board
+    left = left.filter((n) => n !== best.index)
+  }
+  return moves
+}
+
 function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
   const cards = capture.hand?.items ?? []
   const cardAreas = capture.hand?.positions ?? []
@@ -205,16 +255,20 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
   if (rewards.length) return { ...answer, ...planRewards(state, rewards.map((n) => ({ id: cards[n].id, area: cardAreas[n] }))) }
 
   const result = planTurn(state)
-  const { cap } = atlasRules(state)
+  const rules = atlasRules(state)
   let current = markSpentUpgrades(state.board)
-  const steps = result.moves.map(({ index, i }) => {
+  const planned = result.moves.reduce((b, { index, i }) => place(b, i, result.cards[index], rules.cap), current)
+  // Beim Neuwürfeln kommen für die übrigen Karten andere
+  const buffers = state.rush && !result.reroll ? findBuffers(planned, result.cards, result.skipped, rules) : []
+  const steps = [...result.moves, ...buffers].map((move) => {
+    const { index, i } = move
     const card = result.cards[index]
-    const next = place(current, i, card, cap)
+    const next = place(current, i, card, rules.cap)
     const step = {
       tile: i,
       name: nameOf(card.id),
       from: card.source ? medalAreas[held[card.source - 1]] : cardAreas[usable[index]],
-      effect: describe(current, next),
+      effect: describe(current, next) || (buffers.includes(move) ? 'Schützt den Weg' : ''),
     }
     current = next
     return step
