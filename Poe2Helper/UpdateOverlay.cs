@@ -76,10 +76,7 @@ internal sealed class UpdateOverlay : MirrorOverlay
         _status.Text = "Installiert";
         _body.Fill(1);
         await Task.Delay(ResultTime);
-        // Mitten im Spiel startet die App nicht von selbst neu, das Update wartet dann in den Einstellungen
-        if (GameWindow.Find() is not null)
-            Vanish();
-        else if (_updates.Install() is not null)
+        if (_updates.Install() is not null)
             await ShowProblemAsync("Update nicht möglich");
     }
 

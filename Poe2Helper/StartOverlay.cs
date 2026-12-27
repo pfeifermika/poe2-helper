@@ -26,6 +26,9 @@ internal sealed class StartOverlay : MirrorOverlay
 
     public OnOffSetting OnOff { get; }
 
+    // Solange wartet die Einblendung
+    public bool IsPaused { get; set; }
+
     // findKeys: was beim allerersten Mal dabeisteht, findTaken: Tasten, die ein anderes Programm hat
     public StartOverlay(AppSettings settings, Func<IEnumerable<IKeySetting>> findKeys, Func<IReadOnlyList<KeyCombo>> findTaken)
     {
@@ -50,7 +53,7 @@ internal sealed class StartOverlay : MirrorOverlay
 
     private void Greet()
     {
-        if (GameWindow.FindActive() is not { } game || GameWindow.FindProcess() is not { } process)
+        if (IsPaused || GameWindow.FindActive() is not { } game || GameWindow.FindProcess() is not { } process)
             return;
         _start.Stop();
         _greeted = process;

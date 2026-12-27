@@ -129,17 +129,18 @@ internal sealed class TrayApplication : IDisposable
     public async void Greet(string? installed, bool isFirstRun)
     {
         if (isFirstRun)
-            ShowSettings();
-        // Mitten im Spiel sucht die App ohne Anzeige
-        if (isFirstRun || GameWindow.Find() is not null)
         {
-            if (installed is null && _updates.IsAvailable)
+            ShowSettings();
+            if (_updates.IsAvailable)
                 await _updates.CheckAsync();
             return;
         }
 
         var overlay = new UpdateOverlay(_updates);
+        // Läuft das Spiel schon, käme sonst der Mirror zweimal zugleich
+        _start.IsPaused = true;
         await (installed is null ? overlay.SearchAsync() : overlay.ShowInstalledAsync(installed));
+        _start.IsPaused = false;
     }
 
     public void ShowSettings()
