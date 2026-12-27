@@ -9,11 +9,13 @@ internal sealed class TalkEntry
     public ClaudeAnswer? Answer { get; set; }
 }
 
-// Alles zu einem Item: letzter Stand, Kreuze und Gespräch
+// Alles zu einem Item: letzter Stand, Kreuze, gewünschte Mods und Gespräch
 internal sealed class ItemNotes
 {
     public string Key { get; set; } = "";
     public IReadOnlyList<string> Unwanted { get; set; } = [];
+    // Gewünschte Mods mit dem schlechtesten Tier, das reicht
+    public Dictionary<string, int> Wanted { get; set; } = [];
     public LastItem? Item { get; set; }
     // null, wenn das Item keinen Tab hat
     public DateTimeOffset? OpenedAt { get; set; }
@@ -49,5 +51,5 @@ internal sealed class ItemMemory
 
     public void Save() => Storage.Save(FileName, _items.Where(notes => !IsEmpty(notes)).ToList());
 
-    private static bool IsEmpty(ItemNotes notes) => notes.Unwanted.Count == 0 && notes.Talk.Count == 0 && notes.OpenedAt is null;
+    private static bool IsEmpty(ItemNotes notes) => notes.Unwanted.Count == 0 && notes.Wanted.Count == 0 && notes.Talk.Count == 0 && notes.OpenedAt is null;
 }

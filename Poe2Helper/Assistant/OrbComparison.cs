@@ -27,8 +27,33 @@ internal static class OrbComparison
         }
     }
 
+    // Gewünschte Mods, die kommen können, nur mit den Tiers, die gut genug sind. goals: Mod und schlechtestes Tier.
+    public static List<ModOdds> HitsOf(OrbChoice choice, Outcome outcome, IReadOnlyDictionary<string, int> goals) =>
+        (choice.Essence is { } essence ? [Certain(essence)] : outcome.Mods)
+            .Select(mod => WantedPart(mod, goals)).OfType<ModOdds>()
+            .GroupBy(mod => mod.Key)
+            .Select(group => group.First() with
+            {
+                Chance = group.Any(mod => mod.Chance is null) ? null : group.Sum(mod => mod.Chance),
+                Tiers = group.SelectMany(mod => mod.Tiers).ToList(),
+            })
+            .ToList();
+
+    public static ModOdds? WantedPart(ModOdds mod, IReadOnlyDictionary<string, int> goals)
+    {
+        if (!goals.TryGetValue(mod.Key, out var worst))
+            return null;
+        var tiers = mod.Tiers.Where(tier => tier.IsPossible && tier.Tier.Tier <= worst).ToList();
+        if (tiers.Count == 0)
+            return null;
+        return mod with { Tiers = tiers, Chance = tiers.Any(tier => tier.Chance is not null) ? tiers.Sum(tier => tier.Chance ?? 0) : null };
+    }
+
+    public static ModOdds Certain(SpecialMod essence) => new(essence.Name, essence.Kind, 1,
+        [new TierOdds(new PoolTier(essence.Tier ?? 1, essence.Level, null, essence.Text), true, 1)]);
+
     // Chance auf ein weiteres Ziel mit demselben Orb, gemittelt über die Ziele, die zuerst gekommen sein können
-    public static double? ChanceAfterHit(AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlySet<string> goals)
+    public static double? ChanceAfterHit(AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlyDictionary<string, int> goals)
     {
         // Transmutation geht nur einmal
         if (item.IsNormal || choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
@@ -42,7 +67,7 @@ internal static class OrbComparison
             var outcome = AffixOdds.Calculate(next, choice.Orb, choice.Strength?.MinLevel ?? 0, choice.Omen, null);
             if (outcome.Problem is not null)
                 continue;
-            var again = outcome.Mods.Where(mod => mod.Key != hit.Key && goals.Contains(mod.Key)).ToList();
+            var again = HitsOf(choice, outcome, goals).Where(mod => mod.Key != hit.Key).ToList();
             if (again.Any(mod => mod.Chance is null))
                 return null;
             sum += hit.Chance!.Value * again.Sum(mod => mod.Chance!.Value);

@@ -4,11 +4,13 @@ using System.Text.Json;
 namespace Poe2Helper.Assistant;
 
 // Ein geprüftes Item mit den Wünschen dazu, damit Claude es lesen kann.
-// Goals steht nur im festen Stand einer Frage, sonst gelten die Sterne aus den Einstellungen.
+// Wanted: Mods, die noch drauf sollen, mit dem schlechtesten Tier, das reicht.
 internal sealed record LastItem(
-    string Text, DateTimeOffset CopiedAt, IReadOnlyList<string>? Unwanted = null, IReadOnlyList<string>? Goals = null)
+    string Text, DateTimeOffset CopiedAt, IReadOnlyList<string>? Unwanted = null, IReadOnlyDictionary<string, int>? Wanted = null)
 {
     private const string FileName = "letztes-item.json";
+
+    private static readonly IReadOnlyDictionary<string, int> NoMods = new Dictionary<string, int>();
 
     public static LastItem? Load() => Storage.Load<LastItem>(FileName);
 
@@ -20,7 +22,7 @@ internal sealed record LastItem(
 
     public bool IsSameItem(LastItem other) => Text == other.Text && IsSame(Unwanted, other.Unwanted);
 
-    public bool IsSameAs(LastItem other) => IsSameItem(other) && IsSame(Goals, other.Goals);
+    public bool IsSameAs(LastItem other) => IsSameItem(other) && (Wanted ?? NoMods).ToHashSet().SetEquals(other.Wanted ?? NoMods);
 
     private static bool IsSame(IReadOnlyList<string>? one, IReadOnlyList<string>? other) => (one ?? []).ToHashSet().SetEquals(other ?? []);
 }

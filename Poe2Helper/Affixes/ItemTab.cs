@@ -5,7 +5,7 @@ namespace Poe2Helper.Affixes;
 // Ein geladenes Item mit allem, was im Fenster dazu gewählt ist
 internal sealed class ItemTab
 {
-    public const string AllMods = "Alle Mods";
+    public const string NextOrb = "Nächster Orb";
 
     // Ob im Spiel ein Orb benutzt wurde, merkt die App nicht. Die Zeit ist geschätzt.
     private static readonly TimeSpan OldAfter = TimeSpan.FromMinutes(10);
@@ -16,14 +16,28 @@ internal sealed class ItemTab
     public HashSet<(string, string, int?)> Added { get; private set; } = [];
     public HashSet<(string, string, int?)> Unwanted { get; private set; } = [];
     public (string, string, int?)? Marked { get; set; }
-    public string Orb { get; set; } = AllMods;
+    public string Orb { get; set; } = NextOrb;
     public int Strength { get; set; }
     public string? Omen { get; set; }
     public string? Lord { get; set; }
     public SpecialMod? Essence { get; set; }
     public string? OpenMod { get; set; }
+    // Die Seite, für die gerade ein Mod gewählt wird
+    public string? Picking { get; set; }
+    // Der gewünschte Mod, dessen Tiers aufgeklappt sind
+    public string? OpenWanted { get; set; }
     public string Search { get; set; } = "";
     public double Scroll { get; set; }
+
+    // Alles, was auf das fertige Item kommen kann
+    public IReadOnlyList<WantedMod> Mods { get; private set; } = [];
+
+    // Gewünschte Mods, die noch nicht gut genug drauf sind, mit dem schlechtesten Tier, das reicht
+    public IReadOnlyList<(WantedMod Mod, int WorstTier)> Missing => Mods
+        .Where(mod => Notes.Wanted.ContainsKey(mod.Key)).Select(mod => (Mod: mod, WorstTier: Notes.Wanted[mod.Key]))
+        .Where(entry => !Kept.Any(affix => entry.Mod.IsMetBy(affix, entry.WorstTier))).ToList();
+
+    public IEnumerable<ItemAffix> Kept => Item?.Affixes.Where(affix => !Unwanted.Contains(affix.Identity)) ?? [];
 
     public IReadOnlyList<string> UnwantedKeys =>
         Item?.Affixes.Where(affix => Unwanted.Contains(affix.Identity)).Select(affix => affix.Key).ToList() ?? [];
@@ -60,5 +74,6 @@ internal sealed class ItemTab
             Unwanted = removable.Where(affix => Notes.Unwanted.Contains(affix.Key)).Select(affix => affix.Identity).ToHashSet();
         }
         Item = item;
+        Mods = WantedMod.AllFor(item);
     }
 }

@@ -7,7 +7,7 @@ namespace Poe2Helper.Assistant;
 internal sealed class CraftingPrompts
 {
     public const string GoalAsk = """
-        Wie komme ich auf diesem Item zu meinen markierten Mods (goalMods)?
+        Wie komme ich auf diesem Item zu meinen gewünschten Mods (goalMods)?
         Zeig den günstigsten sinnvollen Weg von hier aus. Vergleiche, wo es sich lohnt, zwei Orbs oder Omen.
         """;
 
@@ -19,8 +19,9 @@ internal sealed class CraftingPrompts
 
     // Für den Knopf "Markiertes umsetzen"
     public const string PlanAsk = """
-        Plane, wie der Spieler genau das umsetzt, was er markiert hat, hol Item und Vergleich dafür neu.
+        Plane, wie der Spieler genau das umsetzt, was er gewählt hat, hol Item und Vergleich dafür neu.
         Die Mods mit isUnwanted sollen möglichst alle weg, von den goalMods sollen möglichst viele dazukommen.
+        Gibt es weder goalMods noch isUnwanted, keine Schritte und in text, dass er zuerst oben im Fenster Mods wählen soll.
         Ohne isUnwanted nur Schritte ohne keepLoss, also freie Plätze füllen. Ist dann nichts möglich, keine Schritte
         und in text, dass er zuerst ankreuzen soll, was weg kann. Schlag dafür keinen Mod vor.
         Gibt es isUnwanted und essenceGoals, hat der Spieler diese Essenzen bewusst gewählt. Je Mod mit isUnwanted kommt eine davon als eigener Schritt
@@ -34,7 +35,7 @@ internal sealed class CraftingPrompts
         Was kann der Spieler aus diesem Item noch machen? Hol Item und Vergleich dafür neu.
         Schlag zwei oder drei Wege vor, die einander nicht voraussetzen, den lohnendsten zuerst, je Weg ein Eintrag in steps.
         Jeder Weg nutzt einen anderen Orb oder ein anderes Ziel, dieselbe Idee mit anderer Stärke zählt nicht als eigener Weg.
-        Geh vom ganzen Item aus: wofür taugt es, welche Mods passen zusammen, was fehlt dafür. Sterne sind nur ein Hinweis,
+        Geh vom ganzen Item aus: wofür taugt es, welche Mods passen zusammen, was fehlt dafür. goalMods sind nur ein Hinweis,
         such dir auch eigene goals. Freie Plätze zuerst. Ohne isUnwanted nur Wege ohne keepLoss.
         Ist dann nichts möglich, keine Schritte und in text, wofür das Item taugt und dass er zuerst ankreuzen soll, was weg kann.
         Schlag dafür keinen Mod vor.
@@ -67,8 +68,8 @@ internal sealed class CraftingPrompts
         Hol das Item bei einer Rückfrage nur neu, wenn die App schreibt, dass es sich geändert hat.
         Chancen und Preise nur aus den Werkzeugen, nichts schätzen. Was fehlt, als unbekannt nennen.
         Passen keine goalMods, such dir die sinnvollsten Mods für das Item als goals.
-        Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben. Sterne sagen nur, was dazukommen soll.
-        Ein fehlender Stern heißt nie, dass ein vorhandener Mod schlecht ist oder weg kann.
+        Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben. goalMods sagen nur, was dazukommen soll.
+        Dass ein vorhandener Mod nicht dabei ist, heißt nie, dass er schlecht ist oder weg kann.
         Orbs, die Mods wegnehmen, kommen vor den Exalts.
         Antworte auf Deutsch im vorgegebenen Format, ohne Markdown.
         Der Spieler kennt die Feldnamen der Werkzeuge nicht, schreib nie z. B. essenceGoals, goalMods oder isUnwanted.
@@ -121,10 +122,10 @@ internal sealed class CraftingPrompts
         """;
 
     [McpServerPrompt(Name = "ziel")]
-    [Description("Wie komme ich zu meinen markierten Mods?")]
-    public static string Goal([Description("Gewünschte Mods, falls keine mit Stern markiert sind")] string? mods = null) => $"""
-        {(string.IsNullOrWhiteSpace(mods) ? GoalAsk : GoalAsk.Replace("meinen markierten Mods (goalMods)", mods))}
-        Fehlen markierte Mods und Angaben, frag nach den Zielen, statt zu raten.
+    [Description("Wie komme ich zu meinen gewünschten Mods?")]
+    public static string Goal([Description("Gewünschte Mods, falls in der App keine gewählt sind")] string? mods = null) => $"""
+        {(string.IsNullOrWhiteSpace(mods) ? GoalAsk : GoalAsk.Replace("meinen gewünschten Mods (goalMods)", mods))}
+        Fehlen gewünschte Mods und Angaben, frag danach, statt zu raten.
         {Rules}
         {TextAnswer}
         """;

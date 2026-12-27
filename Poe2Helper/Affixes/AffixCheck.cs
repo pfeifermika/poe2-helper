@@ -226,7 +226,7 @@ internal sealed class AffixCheck : IDisposable
     {
         var notes = _tab!.Notes;
         notes.Unwanted = _tab.UnwantedKeys;
-        notes.Item = notes.Item! with { Unwanted = notes.Unwanted };
+        notes.Item = notes.Item! with { Unwanted = notes.Unwanted, Wanted = new Dictionary<string, int>(notes.Wanted) };
         notes.Item.Save();
         _memory.Save();
     }

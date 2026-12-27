@@ -14,7 +14,7 @@ internal static class AssistantServer
 
     private const string Instructions = """
         Daten aus PoE2 Helper für Path of Exile 2: das zuletzt im Spiel geprüfte normale Item, Magic oder Rare,
-        die Mods mit Stern als Ziel, mögliche Mods mit Chancen je Orb, Omen und Essenz,
+        die Mods, die der Spieler darauf haben will, mögliche Mods mit Chancen je Orb, Omen und Essenz,
         Preise aus dem Currency Exchange und Crafting-Regeln. Alles nur lesend.
         """;
 
@@ -36,7 +36,7 @@ internal static class AssistantServer
     }
 }
 
-// Mod-Daten und Kurse aus dem Speicher der App, Item, Sterne und Kurse immer auf dem neuesten Stand
+// Mod-Daten und Kurse aus dem Speicher der App, Item, Wünsche und Kurse immer auf dem neuesten Stand
 internal sealed class CraftingData(string? itemFile)
 {
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
@@ -64,7 +64,8 @@ internal sealed class CraftingData(string? itemFile)
 
     public AffixCatalog Catalog => _pools.Catalog;
 
-    public IReadOnlySet<string> Goal => ReadItem()?.Goals?.ToHashSet() ?? AppSettings.Load().MarkedMods;
+    // Mods, die der Spieler auf dem geprüften Item haben will, mit dem schlechtesten Tier, das reicht
+    public IReadOnlyDictionary<string, int> Goals => ReadItem()?.Wanted ?? new Dictionary<string, int>();
 
     // Unwanted: Mods, die der Spieler angekreuzt hat, sie dürfen weg
     public (AffixItem? Item, DateTimeOffset? CopiedAt, IReadOnlyList<string> Unwanted) LoadItem() =>
