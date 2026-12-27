@@ -170,7 +170,7 @@ internal sealed partial class RateWindow : Window
         if (scrollToTop && _rows.Count > 0)
         {
             _firstVisible = 0;
-            Rows.ScrollIntoView(_rows[0]);
+            ScrollToTop();
         }
 
         Placeholder.Visibility = VisibleIf(Input.Text.Length == 0);
@@ -185,6 +185,13 @@ internal sealed partial class RateWindow : Window
             ShowSum(queries);
         else
             ShowAnswer();
+    }
+
+    // ScrollIntoView baut bei noch unsichtbarer Liste alle Zeilen auf, das dauert bis zu 1,5 Sekunden
+    private void ScrollToTop()
+    {
+        if (VisualTreeHelper.GetChildrenCount(Rows) > 0 && VisualTreeHelper.GetChild(Rows, 0) is Decorator { Child: ScrollViewer viewer })
+            viewer.ScrollToVerticalOffset(0);
     }
 
     private static Visibility VisibleIf(bool condition) => condition ? Visibility.Visible : Visibility.Collapsed;
