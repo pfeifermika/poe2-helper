@@ -100,19 +100,12 @@ internal sealed class AffixCheck : IDisposable
     {
         if (!_onOff.IsOn || text is null || GameWindow.FindActive() is null || _isForWell(text) || AffixItem.Parse(text, _pools.Catalog) is not { } item)
             return;
-        var last = new LastItem(text, DateTimeOffset.UtcNow);
-        var tab = FindTab(item);
-        if (tab is null && !_isOpen)
-        {
-            // Bei geschlossenem Fenster kommt kein Tab dazu. Das allgemeine Gespräch und Claude Code lesen das Item trotzdem.
-            (last with { Unwanted = _memory.Find(item.TalkKey)?.Unwanted }).Save();
-            return;
-        }
-        tab ??= AddTab(_memory.Find(item.TalkKey) ?? _chat.AnsweredItems.FirstOrDefault(notes => notes.Key == item.TalkKey) ?? new ItemNotes());
+        var tab = FindTab(item) ?? AddTab(_memory.Find(item.TalkKey) ?? _chat.AnsweredItems.FirstOrDefault(notes => notes.Key == item.TalkKey) ?? new ItemNotes());
         tab.Notes.Key = item.TalkKey;
-        tab.Notes.Item = last;
+        tab.Notes.Item = new LastItem(text, DateTimeOffset.UtcNow);
         tab.Read(item);
         Choose(tab, isRead: true);
+        SetOpen(true);
     }
 
     // Ein gecraftetes Magic hat unter seinem neuen Namen noch keine Notizen
