@@ -17,10 +17,9 @@ internal sealed class TextScanner
 
     public bool IsAvailable => _engine is not null;
 
-    // Jede Zeile ist eine Liste von Wörtern
-    public async Task<IReadOnlyList<IReadOnlyList<TextWord>>> ReadAsync(Rectangle area)
+    // Jede Zeile ist eine Liste von Wörtern, origin ist die Ecke des Bildes auf dem Bildschirm
+    public async Task<IReadOnlyList<IReadOnlyList<TextWord>>> ReadAsync(Bitmap bitmap, Point origin)
     {
-        using var bitmap = ScreenCapture.Take(area);
         var result = await RecognizeAsync(bitmap);
         return result?.Lines.Select(line => line.Words.Select(CreateWord).ToList()).ToList() ?? [];
 
@@ -28,7 +27,7 @@ internal sealed class TextScanner
         {
             var bounds = word.BoundingRect;
             return new TextWord(word.Text, Rectangle.FromLTRB(
-                area.X + (int)bounds.Left, area.Y + (int)bounds.Top, area.X + (int)bounds.Right, area.Y + (int)bounds.Bottom));
+                origin.X + (int)bounds.Left, origin.Y + (int)bounds.Top, origin.X + (int)bounds.Right, origin.Y + (int)bounds.Bottom));
         }
     }
 

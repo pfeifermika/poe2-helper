@@ -106,15 +106,23 @@ internal sealed partial class ItemList
     // Verzeiht bis zu zwei falsche Zeichen, bei Gleichstand kein Treffer
     public ExchangeItem? FindSimilar(string name)
     {
-        var text = name.ToLowerInvariant();
-        var limit = Math.Min(2, text.Length / 8);
         var best = _byName
-            .Select(entry => (Item: entry.Value, Distance: TextDistance.Between(text, entry.Key)))
-            .Where(match => match.Distance <= limit)
+            .Select(entry => (Item: entry.Value, Distance: DistanceTo(name, entry.Key)))
+            .Where(match => match.Distance is not null)
             .OrderBy(match => match.Distance)
             .Take(2)
             .ToList();
         return best.Count == 1 || best.Count == 2 && best[0].Distance < best[1].Distance ? best[0].Item : null;
+    }
+
+    // Anzahl falscher Zeichen, null wenn es zu viele sind
+    public static int? DistanceTo(string text, string known)
+    {
+        var limit = Math.Min(2, text.Length / 8);
+        if (Math.Abs(text.Length - known.Length) > limit)
+            return null;
+        var distance = TextDistance.Between(text.ToLowerInvariant(), known.ToLowerInvariant());
+        return distance <= limit ? distance : null;
     }
 
     public IReadOnlyList<Query> Parse(string text)

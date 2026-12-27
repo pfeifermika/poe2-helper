@@ -8,13 +8,22 @@ internal enum ValueTier { Low, Medium, High }
 // Total nur bei Stapeln, Listings nur bei Uniques
 internal sealed record ItemPrice(ValueTier Tier, UnitAmount Each, int Stack = 1, UnitAmount? Total = null, int? Listings = null);
 
-// Wert einer ganzen Belohnung, Exalted zum Vergleichen
-internal sealed record Reward(ValueTier Tier, double Exalted, UnitAmount Worth);
+// Wert einer ganzen Belohnung, Exalted zum Vergleichen, unsicher bei wenigen Verkäufen
+internal sealed record Reward(ValueTier Tier, double Exalted, UnitAmount Worth, bool IsUncertain);
+
+// Warum eine Belohnung keinen Preis hat
+internal enum MissingPrice { Unread, Untraded, DependsOnLevel }
 
 internal sealed record UniqueOption(string Name, string? Image, ItemPrice Price);
 
 internal sealed class PriceCheck(RateService service)
 {
+    // Weniger verkaufte Stück in einer Stunde machen einen Preis unsicher
+    private const int FewSales = 10;
+    private const string LevelStart = " (Level ";
+
+    public bool HasRates => service.Rates is not null;
+
     public ItemPrice? FindOnExchange(string name, int stack)
     {
         if (service.Rates is not { } rates || new ItemList(rates, service.Catalog).FindByName(name) is not { } item)
@@ -42,7 +51,30 @@ internal sealed class PriceCheck(RateService service)
 
         var exalted = item.Price.Exalted * count;
         var unit = rates.UnitFor(exalted);
-        return new Reward(TierOf(unit), exalted, Amount(exalted / rates.Prices[unit].Exalted, unit));
+        return new Reward(TierOf(unit), exalted, Amount(exalted / rates.Prices[unit].Exalted, unit),
+            item.Price.Traded / item.Price.Exalted < FewSales);
+    }
+
+    // Für Namen, zu denen FindReward nichts findet
+    public MissingPrice WhyMissing(string name)
+    {
+        if (service.Rates is not { } rates)
+            return MissingPrice.Unread;
+
+        var hasLevel = name.Contains(LevelStart, StringComparison.OrdinalIgnoreCase);
+        var closest = service.Catalog.Names.Values
+            .Select(known => (Name: known, Distance: ItemList.DistanceTo(name, hasLevel ? known : known.Split(LevelStart)[0])))
+            .Where(match => match.Distance is not null)
+            .GroupBy(match => match.Distance, match => match.Name)
+            .MinBy(group => group.Key);
+        if (closest is null)
+            return MissingPrice.Unread;
+        if (!hasLevel && closest.Any(known => known.Contains(LevelStart)))
+            return MissingPrice.DependsOnLevel;
+
+        // Mit Preis passen hier mehrere Namen gleich gut
+        var list = new ItemList(rates, service.Catalog);
+        return closest.Any(known => list.FindByName(known) is not null) ? MissingPrice.Unread : MissingPrice.Untraded;
     }
 
     // Preis je Liste zusammen, null wenn davon einer fehlt

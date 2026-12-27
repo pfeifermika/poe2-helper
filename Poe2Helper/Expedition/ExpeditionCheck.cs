@@ -9,6 +9,9 @@ namespace Poe2Helper.Expedition;
 internal sealed partial class ExpeditionCheck : IDisposable
 {
     private const int HideMs = 50;
+    private const string Title = "runeshape";
+    // Die verzierte Schrift der Überschrift liest die Texterkennung oft falsch
+    private const int TitleMistakes = 3;
 
     private readonly PriceCheck _prices;
     private readonly TextScanner _scanner = new();
@@ -30,6 +33,12 @@ internal sealed partial class ExpeditionCheck : IDisposable
             if (text is null)
                 Scan();
         };
+    }
+
+    public void SetInGame(bool isInGame)
+    {
+        if (!isInGame)
+            _overlay.HidePopup();
     }
 
     private async void Scan()
@@ -54,7 +63,7 @@ internal sealed partial class ExpeditionCheck : IDisposable
             // Eigene Preise und Fenster dürfen nicht mit aufs Bild
             var area = PanelArea(game);
             var covering = SideWindow.HideOver(area);
-            Task<IReadOnlyList<IReadOnlyList<TextWord>>> reading;
+            Bitmap taken;
             try
             {
                 var isCovered = _overlay.Visible || _note.Visible || covering.Count > 0;
@@ -63,17 +72,36 @@ internal sealed partial class ExpeditionCheck : IDisposable
                 _overlay.WatchInput();
                 if (isCovered)
                     await Task.Delay(HideMs);
-                // Das Bild entsteht sofort beim Aufruf, zum Lesen dürfen die Fenster wieder da sein
-                reading = _scanner.ReadAsync(area);
+                taken = ScreenCapture.Take(area);
             }
             finally
             {
                 SideWindow.ShowAgain(covering);
             }
-            var rows = FindRows(await reading, game.Height);
-            // Ohne Meldung, denn auch ein Strg+C neben ein Item landet hier
-            if (_overlay.IsStillWanted() && rows.Count > 0 && GameWindow.FindActive() == game)
+            using var image = taken;
+            _note.ShowBusy("Liest …");
+            var lines = await _scanner.ReadAsync(image, area.Location);
+            var isWanted = _overlay.IsStillWanted() && GameWindow.FindActive() == game;
+            _note.HidePopup();
+            if (!isWanted)
+                return;
+
+            var found = FindRewards(lines, game.Height);
+            if (found.Count > 0 && !_prices.HasRates)
+            {
+                _note.ShowWarning("Kurse noch nicht geladen");
+                return;
+            }
+
+            var rows = found.Select(row => CreateRow(row.Area, row.Text)).ToList();
+            var isRead = rows.Any(row => row.Missing is not MissingPrice.Unread);
+            if (isRead)
                 _overlay.ShowRewards(rows);
+            else
+                _note.ShowNote("Keine Belohnungen erkannt");
+
+            if (rows.Any(row => row.Missing is MissingPrice.Unread) || rows.Count == 0 && HasTitle(lines))
+                await UnreadPanels.SaveAsync(image, lines, rows);
         }
         catch (Win32Exception)
         {
@@ -94,7 +122,7 @@ internal sealed partial class ExpeditionCheck : IDisposable
 
     // Alle Belohnungen enden rechts an derselben Kante, so fallen Überschrift und anderer Text weg.
     // Was in einer Zeile danach kommt, hat die Texterkennung aus dem Rahmen gelesen.
-    private List<RewardRow> FindRows(IReadOnlyList<IReadOnlyList<TextWord>> lines, int gameHeight)
+    private static List<(Rectangle Area, string Text)> FindRewards(IReadOnlyList<IReadOnlyList<TextWord>> lines, int gameHeight)
     {
         var tolerance = gameHeight / 100;
         var edges = lines.SelectMany(line => line).Select(word => word.Area.Right).ToList();
@@ -108,18 +136,19 @@ internal sealed partial class ExpeditionCheck : IDisposable
             .Select(words => (Area: words.Select(word => word.Area).Aggregate(Rectangle.Union), Text: string.Join(' ', words.Select(word => word.Text))))
             .ToList();
         // Belohnungen stehen immer mit Anzahl da, Listen wie im Currency Exchange nicht
-        if (!found.Any(row => CountPattern().IsMatch(row.Text)))
-            return [];
-        var rows = found.Select(row => new RewardRow(row.Area, FindReward(row.Text))).ToList();
-        return rows.Any(row => row.Reward is not null) ? rows : [];
+        return found.Any(row => CountPattern().IsMatch(row.Text)) ? found : [];
     }
 
-    private Reward? FindReward(string text)
+    private static bool HasTitle(IReadOnlyList<IReadOnlyList<TextWord>> lines) =>
+        lines.SelectMany(line => line).Any(word => TextDistance.Between(word.Text.ToLowerInvariant(), Title) <= TitleMistakes);
+
+    private RewardRow CreateRow(Rectangle area, string text)
     {
         var match = CountPattern().Match(text);
-        return match.Success
-            ? _prices.FindReward(match.Groups["name"].Value, int.Parse(LooksLikeOne().Replace(match.Groups["count"].Value, "1")))
-            : _prices.FindReward(text, 1);
+        var name = match.Success ? match.Groups["name"].Value : text;
+        var count = match.Success ? int.Parse(LooksLikeOne().Replace(match.Groups["count"].Value, "1")) : 1;
+        var reward = _prices.FindReward(name, count);
+        return new RewardRow(area, text, reward, reward is null ? _prices.WhyMissing(name) : null);
     }
 
     public void Dispose()

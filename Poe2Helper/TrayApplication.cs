@@ -103,6 +103,7 @@ internal sealed class TrayApplication : IDisposable
             return;
         _genesis.SetInGame(isInGame);
         _temple.SetInGame(isInGame);
+        _expedition.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
         _start.SetInGame(isInGame);

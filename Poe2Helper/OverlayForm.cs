@@ -63,6 +63,9 @@ internal abstract class OverlayForm : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    // Welche neu gedrückten Tasten das Fenster schließen und das Lesen abbrechen
+    protected virtual bool ClosesOn(Keys key) => true;
+
     protected override CreateParams CreateParams
     {
         get
@@ -144,14 +147,15 @@ internal abstract class OverlayForm : Form
         Region = region;
     }
 
-    // Prüft alle Tasten und Maustasten
+    // Fragt alle Tasten und Maustasten ab
     private bool HasNewPress()
     {
         var hasNew = false;
         for (var key = 1; key < _keysDown.Length; key++)
         {
             var (isDown, wasPressed) = KeyState.Read((Keys)key);
-            hasNew |= (isDown || wasPressed) && !_keysDown[key] && !(_isReading && CheckKeys.Contains((Keys)key));
+            hasNew |= (isDown || wasPressed) && !_keysDown[key] && ClosesOn((Keys)key)
+                && !(_isReading && CheckKeys.Contains((Keys)key));
             _keysDown[key] = isDown;
         }
         return hasNew;

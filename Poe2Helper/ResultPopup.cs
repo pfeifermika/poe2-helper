@@ -10,6 +10,7 @@ internal sealed class ResultPopup : OverlayForm
 {
     private const int HitDurationMs = 2000;
     private const int NoteDurationMs = 900;
+    private const int BusyDurationMs = 5000;
     private const int ExtraRowDurationMs = 500;
 
     private const int CursorGap = 22;
@@ -44,6 +45,9 @@ internal sealed class ResultPopup : OverlayForm
     private Font? _boldFont;
 
     public void ShowNote(string text) => ShowPopup(text, NoteDurationMs);
+
+    // Bleibt, bis das Ergebnis da ist
+    public void ShowBusy(string text) => ShowPopup(text, BusyDurationMs);
 
     public void ShowWarning(string text) => ShowPopup(text, HitDurationMs);
 
