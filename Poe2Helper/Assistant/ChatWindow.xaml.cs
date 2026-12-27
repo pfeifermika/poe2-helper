@@ -280,8 +280,8 @@ internal sealed partial class ChatWindow : SideWindow
         var notes = talk.Notes;
         if (talk.Running is not null || !_isGeneral && notes.Item is null)
             return;
-        // Fester Stand für diese Frage, auch wenn sich Item, Kreuze oder Sterne währenddessen ändern
-        var item = notes.Item is { } current ? current with { Goals = [.. _settings.MarkedMods] } : null;
+        // Fester Stand für diese Frage, auch wenn sich Item oder Wünsche währenddessen ändern
+        var item = notes.Item;
         var entry = new TalkEntry { Question = label };
         notes.Talk.Add(entry);
         var asked = CreateQuestion(label);

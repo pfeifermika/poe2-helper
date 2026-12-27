@@ -89,21 +89,28 @@ internal static class CraftingOrbs
         if (blood.Count == 0 || item.Level < blood.Min(mod => mod.Level) || item.Affixes.Any(affix => affix.IsBlood)
             || !item.Affixes.Any(affix => affix.Kind == AffixKind.Suffix))
             return null;
-        var vial = item.Pool.Class switch
-        {
-            "Amulet" or "Ring" => "Bloodvial of Rithva",
-            "Belt" => "Bloodvial of Sevira",
-            _ when IsArmour(item.Pool.Class) => "Bloodvial of Eldra",
-            _ => "Bloodvial of Komaki",
-        };
-        return new CraftingOrb("Bloodvial", OrbEffect.Bloodmark, [new("", vial)], []);
+        return new CraftingOrb("Bloodvial", OrbEffect.Bloodmark, [new("", VialItemFor(item.Pool.Class))], []);
     }
 
+    public static string VialItemFor(string itemClass) => itemClass switch
+    {
+        "Amulet" or "Ring" => "Bloodvial of Rithva",
+        "Belt" => "Bloodvial of Sevira",
+        _ when IsArmour(itemClass) => "Bloodvial of Eldra",
+        _ => "Bloodvial of Komaki",
+    };
+
     // Auf Magics nur die Greater, die kleineren bringen denselben Mod schlechter
-    public static IReadOnlyList<SpecialMod> EssencesFor(AffixItem item) => item.Pool.Specials
-        .Where(mod => !item.IsNormal && mod.IsEssence && mod.OnRare != item.IsMagic)
-        .Where(mod => item.IsMagic ? mod.Source.StartsWith("Greater ", StringComparison.Ordinal) : !mod.Groups.Contains(AbyssGroup))
-        .ToList();
+    public static IReadOnlyList<SpecialMod> EssencesFor(AffixItem item) => item.IsNormal ? []
+        : LaterEssencesFor(item).Where(mod => mod.OnRare != item.IsMagic).ToList();
+
+    // Auch die, die erst gehen, wenn das Item Magic oder Rare ist
+    public static IEnumerable<SpecialMod> LaterEssencesFor(AffixItem item) => item.Pool.Specials
+        .Where(mod => mod.IsEssence && (mod.OnRare
+            ? !mod.Groups.Contains(AbyssGroup)
+            : item.IsMagic && mod.Source.StartsWith("Greater ", StringComparison.Ordinal)));
+
+    public static string BoneItemFor(string itemClass) => BoneFor(itemClass).Strengths[0].Item;
 
     private static CraftingOrb BoneFor(string itemClass)
     {

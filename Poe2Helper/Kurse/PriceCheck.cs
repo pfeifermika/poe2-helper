@@ -101,6 +101,16 @@ internal sealed class PriceCheck(RateService service)
     public double? FindExalted(string name) =>
         service.Rates is { } rates && new ItemList(rates, service.Catalog).FindByName(name) is { } item ? item.Price.Exalted : null;
 
+    // Namen ohne Preis fehlen
+    public IReadOnlyDictionary<string, double> FindAllExalted(IEnumerable<string> names)
+    {
+        if (service.Rates is not { } rates)
+            return new Dictionary<string, double>();
+        var all = new ItemList(rates, service.Catalog);
+        return names.Select(name => (Name: name, Item: all.FindByName(name))).Where(entry => entry.Item is not null)
+            .ToDictionary(entry => entry.Name, entry => entry.Item!.Price.Exalted);
+    }
+
     public string? FindImage(string name) => service.Catalog.FindImage(name);
 
     public string? FindPicture(string baseType) => service.Catalog.FindPicture(baseType);

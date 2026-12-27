@@ -18,7 +18,7 @@ internal sealed partial class AffixWindow : SideWindow
     private const double FullHeight = 860;
     private const double SmallestWidth = 500;
     private const double SmallestHeight = 420;
-    private const double SmallestOrbWidth = 90;
+    private const double SmallestOrbWidth = 94;
     private const double ScreenMargin = 40;
     private const double WidestTab = 200;
     private const double TabGap = 2;
@@ -57,8 +57,10 @@ internal sealed partial class AffixWindow : SideWindow
 
     public event Action? SettingsRequested;
 
-    // Ein Stern oder ein Kreuz hat sich geändert
+    // Ein gewünschter Mod oder ein Kreuz hat sich geändert
     public event Action? WishesChanged;
+
+    private Dictionary<string, int> Wanted => _tab.Notes.Wanted;
 
     protected override WindowOffset? SavedPosition
     {
@@ -155,7 +157,7 @@ internal sealed partial class AffixWindow : SideWindow
         if (next.Item is { } item)
         {
             var orbs = CraftingOrbs.For(item);
-            if (next.Orb != ItemTab.AllMods && orbs.All(orb => orb.Label != next.Orb))
+            if (next.Orb != ItemTab.NextOrb && orbs.All(orb => orb.Label != next.Orb))
                 next.Orb = (orbs.FirstOrDefault(orb => IsUsable(item, orb)) ?? orbs[0]).Label;
         }
         var scroll = next.Scroll;
@@ -317,6 +319,7 @@ internal sealed partial class AffixWindow : SideWindow
         var lord = current?.Lords?.FirstOrDefault(option => option.Label == _tab.Lord);
         var essences = CraftingOrbs.EssencesFor(item)
             .Where(essence => current is not { Effect: OrbEffect.Essence } || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
+            .OrderByDescending(IsWanted)
             .ToList();
         _tab.Essence = essences.FirstOrDefault(mod => mod.Source == _tab.Essence?.Source && mod.Text == _tab.Essence?.Text) ?? essences.FirstOrDefault();
         var markable = current is null ? [] : item.Affixes.Where(affix => CraftingOrbs.CanMark(current, affix)).ToList();
@@ -324,14 +327,17 @@ internal sealed partial class AffixWindow : SideWindow
         var outcome = current is not null ? AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _tab.Essence, lord?.Label, marked)
             : new Outcome(item.Lock, [], new Dictionary<ItemAffix, double>());
 
-        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, markable, marked);
-        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome, markable, marked);
+        var missing = _tab.Missing;
+        ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, markable, marked, missing);
+        ShowSlots(Suffixes, AffixKind.Suffix, item, outcome, markable, marked, missing);
         Rows.Children.Clear();
         if (item.Lock is null)
         {
             ShowChoices(item, orbs, current, strength, omen, lord);
-            if (current is null)
-                outcome = outcome with { Problem = ShowAll(item) };
+            if (_tab.Picking is { } kind)
+                outcome = outcome with { Problem = ShowPicker(item, kind, missing) };
+            else if (current is null)
+                outcome = outcome with { Problem = ShowNextOrbs(item, missing) };
             else if (current.Effect == OrbEffect.Essence)
                 ShowEssences(essences);
             else
@@ -347,7 +353,9 @@ internal sealed partial class AffixWindow : SideWindow
         Body.Height = isDone || item.Lock is not null ? double.NaN : _height;
     }
 
-    private void ShowSlots(StackPanel area, string kind, AffixItem item, Outcome outcome, IReadOnlyList<ItemAffix> markable, ItemAffix? marked)
+    private void ShowSlots(
+        StackPanel area, string kind, AffixItem item, Outcome outcome, IReadOnlyList<ItemAffix> markable, ItemAffix? marked,
+        IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
     {
         area.Children.Clear();
         area.Children.Add(new TextBlock { Text = kind, FontSize = 15, Foreground = Find("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) });
@@ -399,6 +407,21 @@ internal sealed partial class AffixWindow : SideWindow
             }
             area.Children.Add(slot);
         }
+        if (item.Lock is null)
+        {
+            var wanted = missing.Where(entry => entry.Mod.Kind == kind).ToList();
+            foreach (var (mod, worstTier) in wanted)
+                area.Children.Add(CreateWantedSlot(mod, worstTier));
+            var free = item.SlotsFor(kind, false) - _tab.Kept.Count(affix => affix.Kind == kind) - wanted.Count;
+            for (var i = 0; i < free; i++)
+            {
+                var slot = new Button { Style = (Style)FindResource("FreeSlotButton"), Content = "Mod wählen", Tag = i == 0 && _tab.Picking == kind ? "Chosen" : null };
+                AutomationProperties.SetName(slot, $"{kind} wählen");
+                slot.Click += (_, _) => Pick(kind, null);
+                area.Children.Add(slot);
+            }
+            return;
+        }
         for (var i = affixes.Count; i < item.SlotsFor(kind, item.IsMagic); i++)
         {
             var label = CreateText("Frei", 16);
@@ -409,15 +432,43 @@ internal sealed partial class AffixWindow : SideWindow
         }
     }
 
+    private Border CreateWantedSlot(WantedMod mod, int worstTier)
+    {
+        var remove = new ToggleButton { Style = (Style)FindResource("UnwantedButton") };
+        AutomationProperties.SetName(remove, $"{mod.Name} entfernen");
+        remove.Click += (_, _) => RemoveWanted(mod);
+        DockPanel.SetDock(remove, Dock.Right);
+
+        var content = new DockPanel();
+        if (mod.IsRollable)
+            AddRight(content, CreateNumber(TiersUpTo(mod, worstTier), "AccentBrush", 16));
+        content.Children.Add(CreateText(mod.Name, 16));
+        var open = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.Name };
+        AutomationProperties.SetName(open, $"{mod.Name} ändern");
+        open.Click += (_, _) => Pick(mod.Kind, mod.Key);
+        return new Border
+        {
+            Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(4),
+            BorderBrush = Find("AccentBrush"), BorderThickness = new Thickness(1), Child = new DockPanel { Children = { remove, open } },
+        };
+    }
+
     private bool IsUnwanted(ItemAffix affix) => _tab.Unwanted.Contains(affix.Identity);
 
     private void ToggleUnwanted(ItemAffix affix)
     {
         var isAdded = _tab.Unwanted.Add(affix.Identity);
         if (isAdded)
+        {
             _tab.Marked = affix.Identity;
+            // Was weg soll, soll nicht nochmal kommen
+            foreach (var mod in _tab.Mods.Where(mod => Wanted.TryGetValue(mod.Key, out var worstTier) && mod.IsMetBy(affix, worstTier)))
+                Wanted.Remove(mod.Key);
+        }
         else
+        {
             _tab.Unwanted.Remove(affix.Identity);
+        }
         if (!isAdded && _tab.Marked == affix.Identity)
             _tab.Marked = null;
         WishesChanged?.Invoke();
@@ -435,12 +486,12 @@ internal sealed partial class AffixWindow : SideWindow
     private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb? current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
     {
         OrbRow.Children.Clear();
-        var list = new Path
+        var target = new Path
         {
-            Data = Geometry.Parse("M0,0 H3 V3 H0 Z M7,0 H26 V3 H7 Z M0,8 H3 V11 H0 Z M7,8 H26 V11 H7 Z M0,16 H3 V19 H0 Z M7,16 H26 V19 H7 Z"),
-            Width = 26, Height = 19, Margin = new Thickness(0, 12, 0, 11), Fill = Find("TextBrush"),
+            Data = Geometry.Parse("M13,1 A12,12 0 1 1 12.99,1 Z M13,7 A6,6 0 1 1 12.99,7 Z M13,12 V14"),
+            Width = 26, Height = 26, Margin = new Thickness(0, 8, 0, 8), Stroke = Find("TextBrush"), StrokeThickness = 2,
         };
-        AddOrb(ItemTab.AllMods, list, true);
+        AddOrb(ItemTab.NextOrb, target, true);
         foreach (var orb in orbs)
         {
             var isUsable = IsUsable(item, orb);
@@ -449,7 +500,8 @@ internal sealed partial class AffixWindow : SideWindow
             AddOrb(orb.Label, icon, isUsable);
         }
         OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
-        SearchField.Visibility = VisibleWhen(current is null);
+        PickArea.Visibility = VisibleWhen(_tab.Picking is not null);
+        PickKind.Text = _tab.Picking;
         OrbOptions.Visibility = VisibleWhen(current is not null);
         Omens.Children.Clear();
         if (current is null)
@@ -486,12 +538,13 @@ internal sealed partial class AffixWindow : SideWindow
     {
         var label = new TextBlock
         {
-            Text = name, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center,
+            Text = name, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Find(isUsable ? "TextBrush" : "MutedBrush"),
         };
         var button = CreateChoice("OrbButton", new StackPanel { Children = { icon, label } }, name == _tab.Orb, () =>
         {
             _tab.Orb = name;
+            _tab.Picking = null;
             _tab.OpenMod = null;
             Scroller.ScrollToTop();
         });
@@ -511,17 +564,268 @@ internal sealed partial class AffixWindow : SideWindow
         return button;
     }
 
-    // Gibt die Meldung zurück, wenn die Liste leer ist
-    private string? ShowAll(AffixItem item)
+    // Beide Listen geben die Meldung zurück, wenn sie leer sind
+    private string? ShowNextOrbs(AffixItem item, IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
     {
-        var all = ModSources.For(item, IsUnwanted);
-        if (all.Count == 0)
-            return "Alle Plätze sind belegt. Kreuze oben an, was weg kann.";
-        var found = all.Where(row => row.Mod.Name.Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(row => _settings.MarkedMods.Contains(row.Mod.Key)).ThenByDescending(row => row.Mod.Chance ?? -1).ToList();
-        foreach (var row in found)
-            AddMod(item, row.Mod, _settings.MarkedMods.Contains(row.Mod.Key), false, row.Item);
-        return found.Count == 0 ? "Kein Mod gefunden." : null;
+        if (missing.Count == 0)
+        {
+            return Wanted.Count > 0 ? "Alles, was du wolltest, ist drauf."
+                : AffixKind.All.Any(kind => _tab.Kept.Count(affix => affix.Kind == kind) < item.SlotsFor(kind, false))
+                    ? "Klicke oben auf einen freien Platz."
+                    : "Alle Plätze sind belegt. Kreuze oben an, was weg kann.";
+        }
+
+        var orbs = BestOrbs.Find(item, missing.ToDictionary(entry => entry.Mod.Key, entry => entry.WorstTier), IsUnwanted, _prices);
+        foreach (var (orb, price) in orbs.Zip(_prices.FindTotals(orbs.Select(orb => orb.Choice.Items))))
+            AddNextOrb(orb, price);
+
+        var possible = orbs.SelectMany(orb => orb.Hits).Select(hit => hit.Key).ToHashSet();
+        foreach (var group in missing.Select(entry => entry.Mod).Where(mod => !possible.Contains(mod.Key)).GroupBy(mod => BestOrbs.WhyNot(item, mod)))
+        {
+            AddHeading(group.Key);
+            foreach (var mod in group)
+            {
+                var row = new DockPanel { MinHeight = 46, Margin = new Thickness(8, 0, 8, 0) };
+                row.Children.Add(CreateIcons(mod.Sources.Take(1)));
+                row.Children.Add(CreateText(mod.Name, 17));
+                Rows.Children.Add(row);
+            }
+        }
+        return null;
+    }
+
+    private void AddNextOrb(BestOrb orb, UnitAmount? price)
+    {
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { CreateText(orb.Choice.Items[0], 17) } };
+        foreach (var hit in orb.Hits)
+        {
+            var line = new DockPanel();
+            if (orb.Hits.Count > 1)
+                AddRight(line, CreateNumber(Percent(hit.Chance), "AccentBrush", 15));
+            var name = CreateText(hit.Name, 15);
+            name.Foreground = Find("AccentBrush");
+            line.Children.Add(name);
+            text.Children.Add(line);
+        }
+        if (orb.Loss > 0)
+        {
+            text.Children.Add(new TextBlock
+            {
+                Text = $"Zu {Percent(orb.Loss)} geht ein guter Mod verloren", FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = Find("LossBrush"),
+            });
+        }
+
+        var content = new DockPanel { MinHeight = 58, Children = { CreateIcons(orb.Choice.Items) } };
+        var cost = CreatePrice(price, 17, 22);
+        cost.HorizontalAlignment = HorizontalAlignment.Right;
+        AddRight(content, new Grid { Children = { cost } }, 78);
+        AddRight(content, CreateNumber(ChanceText(orb.Chance, orb.HasUnknown), "TextBrush", 21, TextAlignment.Right, 17), 104);
+        text.Margin = new Thickness(0, 7, 0, 7);
+        content.Children.Add(text);
+        var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = string.Join(" + ", orb.Choice.Items) };
+        AutomationProperties.SetName(button, string.Join(" + ", orb.Choice.Items));
+        button.Click += (_, _) => ShowChoice(orb.Choice);
+        Rows.Children.Add(button);
+    }
+
+    private void ShowChoice(OrbChoice choice)
+    {
+        _tab.Orb = choice.Orb.Label;
+        _tab.OpenMod = null;
+        _tab.Strength = choice.Strength is { } strength ? choice.Orb.Strengths.ToList().IndexOf(strength) : 0;
+        _tab.Omen = choice.Omen?.Label;
+        _tab.Lord = choice.Lord?.Label;
+        _tab.Essence = choice.Essence ?? _tab.Essence;
+        _tab.Marked = choice.Marked?.Identity ?? _tab.Marked;
+        Scroller.ScrollToTop();
+        Refresh();
+    }
+
+    private void Pick(string kind, string? openMod)
+    {
+        _tab.Orb = ItemTab.NextOrb;
+        _tab.Picking = kind;
+        _tab.OpenWanted = openMod;
+        Search.Text = "";
+        Scroller.ScrollToTop();
+        Refresh();
+        if (openMod is not null && Rows.Children.OfType<FrameworkElement>().FirstOrDefault(row => Equals(row.Tag, openMod)) is { } target)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)(() => target.BringIntoView()));
+    }
+
+    private void OnPickDone(object sender, RoutedEventArgs e)
+    {
+        _tab.Picking = null;
+        Scroller.ScrollToTop();
+        Refresh();
+    }
+
+    private string? ShowPicker(AffixItem item, string kind, IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
+    {
+        // Was schon drauf ist, fehlt, außer der Spieler will ein besseres Tier davon
+        var mods = _tab.Mods.Where(mod => mod.Kind == kind && mod.Name.Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(mod => missing.Any(entry => entry.Mod == mod) || !_tab.Kept.Any(affix => mod.IsMetBy(affix, WantedMod.AnyTier)))
+            .Where(mod => !item.Affixes.Any(affix => affix.IsFractured && mod.Excludes(affix)))
+            .ToList();
+        var favorites = mods.Where(mod => _settings.MarkedMods.Contains(mod.Key)).ToList();
+        if (favorites.Count > 0)
+            AddHeading("Favoriten");
+        foreach (var mod in favorites)
+            AddPick(item, mod, missing);
+        if (favorites.Count > 0 && favorites.Count < mods.Count)
+            AddHeading("Alle anderen");
+        foreach (var mod in mods.Except(favorites))
+            AddPick(item, mod, missing);
+        return mods.Count == 0 ? "Kein Mod gefunden." : null;
+    }
+
+    private void AddPick(AffixItem item, WantedMod mod, IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
+    {
+        var isWanted = Wanted.TryGetValue(mod.Key, out var worstTier);
+        var star = new ToggleButton { Style = (Style)FindResource("StarButton"), IsChecked = _settings.MarkedMods.Contains(mod.Key) };
+        star.Click += (_, _) =>
+        {
+            _settings.Change(() =>
+            {
+                if (!_settings.MarkedMods.Remove(mod.Key))
+                    _settings.MarkedMods.Add(mod.Key);
+            });
+            Refresh();
+        };
+        DockPanel.SetDock(star, Dock.Right);
+
+        var box = new Border
+        {
+            Width = 20, Height = 20, Margin = new Thickness(0, 0, 11, 0), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.6),
+            BorderBrush = Find(isWanted ? "AccentBrush" : "BorderLineBrush"), Background = isWanted ? Find("AccentBrush") : Brushes.Transparent,
+            Child = isWanted ? new Path { Data = Geometry.Parse("M2.5,8 L6.5,12 L13.5,4"), Stroke = Find("BackgroundBrush"), StrokeThickness = 2.2 } : null,
+        };
+        var content = new DockPanel { MinHeight = 42, Children = { box } };
+        AddRight(content, CreateNumber(mod.IsRollable ? TiersUpTo(mod, isWanted ? worstTier : mod.Tiers[^1].Tier) : "", isWanted ? "AccentBrush" : "MutedBrush", 16, TextAlignment.Right), 58);
+        var sources = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var source in mod.Sources.Take(3))
+        {
+            var icon = CreateIcon(source, 28);
+            icon.ToolTip = source;
+            sources.Children.Add(icon);
+        }
+        AddRight(content, sources);
+
+        var name = CreateText(mod.Name, 17);
+        name.TextWrapping = TextWrapping.Wrap;
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 0, 5), Children = { name } };
+        var replaced = isWanted ? null : _tab.Kept.FirstOrDefault(mod.Excludes)?.Name ?? missing.Select(entry => entry.Mod).FirstOrDefault(mod.Excludes)?.Name;
+        if (replaced is not null)
+        {
+            var instead = CreateText($"statt {replaced}", 15);
+            instead.Foreground = Find("MutedBrush");
+            text.Children.Add(instead);
+        }
+        content.Children.Add(text);
+
+        var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.IsRollable ? mod.Name : mod.Tiers[0].Text };
+        AutomationProperties.SetName(button, isWanted ? $"{mod.Name}, gewählt" : mod.Name);
+        button.Click += (_, _) =>
+        {
+            if (!isWanted)
+                AddWanted(item, mod);
+            else if (mod.IsRollable && _tab.OpenWanted != mod.Key)
+                OpenTiers(mod);
+            else
+                RemoveWanted(mod);
+        };
+        Rows.Children.Add(new DockPanel { Tag = mod.Key, Children = { star, button } });
+        if (isWanted && mod.IsRollable && _tab.OpenWanted == mod.Key)
+            AddTierChoice(mod, worstTier);
+    }
+
+    private void OpenTiers(WantedMod mod)
+    {
+        _tab.OpenWanted = mod.Key;
+        Refresh();
+    }
+
+    private void AddTierChoice(WantedMod mod, int worstTier)
+    {
+        foreach (var tier in mod.Tiers)
+        {
+            var isChosen = tier.Tier == worstTier;
+            var ink = tier.Tier <= worstTier ? "TextBrush" : "MutedBrush";
+            var dot = new Ellipse
+            {
+                Width = 14, Height = 14, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                Stroke = Find(isChosen ? "AccentBrush" : "BorderLineBrush"), StrokeThickness = isChosen ? 4.5 : 1.6,
+            };
+            var number = CreateNumber($"T{tier.Tier}", ink, 16);
+            number.Width = 38;
+            var text = CreateText(tier.Text, 16);
+            text.TextWrapping = TextWrapping.Wrap;
+            text.Margin = new Thickness(0, 4, 0, 4);
+            text.Foreground = Find(ink);
+            var button = new Button
+            {
+                Style = (Style)FindResource("RowButton"), Margin = new Thickness(31, 0, 36, 0),
+                Content = new DockPanel { MinHeight = 30, Children = { dot, number, text } },
+            };
+            AutomationProperties.SetName(button, $"Mindestens T{tier.Tier}");
+            button.Click += (_, _) =>
+            {
+                Wanted[mod.Key] = tier.Tier;
+                WishesChanged?.Invoke();
+                Refresh();
+            };
+            Rows.Children.Add(button);
+        }
+    }
+
+    private void AddWanted(AffixItem item, WantedMod mod)
+    {
+        var gone = _tab.Kept.Where(mod.Excludes).ToList();
+        var replaced = _tab.Missing.Select(entry => entry.Mod).Where(mod.Excludes).ToList();
+        var used = _tab.Kept.Count(affix => affix.Kind == mod.Kind && !mod.Excludes(affix))
+            + _tab.Missing.Count(entry => entry.Mod.Kind == mod.Kind && !mod.Excludes(entry.Mod));
+        if (used >= item.SlotsFor(mod.Kind, false))
+        {
+            ShowNote($"Alle {mod.Kind}-Plätze sind belegt");
+            return;
+        }
+        foreach (var affix in gone)
+            _tab.Unwanted.Add(affix.Identity);
+        foreach (var other in replaced)
+            Wanted.Remove(other.Key);
+        Wanted[mod.Key] = mod.DefaultTier;
+        _tab.OpenWanted = mod.Key;
+        WishesChanged?.Invoke();
+        Refresh();
+    }
+
+    private void RemoveWanted(WantedMod mod)
+    {
+        Wanted.Remove(mod.Key);
+        WishesChanged?.Invoke();
+        Refresh();
+    }
+
+    private bool IsWanted(SpecialMod essence) => OrbComparison.WantedPart(OrbComparison.Certain(essence), Wanted) is not null;
+
+    private static string TiersUpTo(WantedMod mod, int worstTier) =>
+        worstTier <= mod.Tiers[0].Tier ? $"T{mod.Tiers[0].Tier}" : $"T{mod.Tiers[0].Tier}–{worstTier}";
+
+    private void AddHeading(string text) => Rows.Children.Add(new TextBlock
+    {
+        Text = text, FontSize = 15, Foreground = Find("MutedBrush"), Margin = new Thickness(8, Rows.Children.Count > 0 ? 14 : 4, 8, 4),
+    });
+
+    private StackPanel CreateIcons(IEnumerable<string> items)
+    {
+        var area = new StackPanel { Orientation = Orientation.Horizontal, Width = 74, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var item in items)
+        {
+            var icon = CreateIcon(item, 38);
+            icon.Margin = new Thickness(area.Children.Count > 0 ? -10 : 0, 0, 0, 0);
+            area.Children.Add(icon);
+        }
+        return area;
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
@@ -539,60 +843,40 @@ internal sealed partial class AffixWindow : SideWindow
         Search.Focus();
     }
 
+    // Gewünschte Mods stehen oben, bei ihnen zählen nur die Tiers, die gut genug sind
     private void ShowMods(AffixItem item, IReadOnlyList<ModOdds> mods)
     {
-        var marked = mods.Where(mod => _settings.MarkedMods.Contains(mod.Key)).ToList();
+        var hits = mods.Select(mod => (Mod: mod, Part: OrbComparison.WantedPart(mod, Wanted))).Where(entry => entry.Part is not null).ToList();
         var hasLords = mods.Any(mod => mod.Lord is not null);
-        foreach (var mod in marked)
-            AddMod(item, mod, true, hasLords);
-        if (marked.Count > 1 && marked.Any(mod => mod.Chance is not null))
-            AddTotal(marked.Any(mod => mod.Chance is null) ? null : marked.Sum(mod => mod.Chance));
-        if (marked.Count > 0 && marked.Count < mods.Count)
+        foreach (var (mod, part) in hits)
+            AddMod(item, mod, part, hasLords);
+        if (hits.Count > 1 && hits.Any(entry => entry.Part!.Chance is not null))
+            AddTotal(ChanceText(hits.Sum(entry => entry.Part!.Chance ?? 0), hits.Any(entry => entry.Part!.Chance is null)));
+        if (hits.Count > 0 && hits.Count < mods.Count)
             Rows.Children.Add(new Border { Height = 10 });
-        foreach (var mod in mods.Except(marked))
-            AddMod(item, mod, false, hasLords);
+        foreach (var mod in mods.Except(hits.Select(entry => entry.Mod)))
+            AddMod(item, mod, null, hasLords);
     }
 
-    private void AddTotal(double? chance)
+    private void AddTotal(string chance)
     {
         var content = new DockPanel { Height = 38 };
-        AddRight(content, CreateNumber(Percent(chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
+        AddRight(content, CreateNumber(chance, "AccentBrush", 19, TextAlignment.Right, 17), 104);
         var label = CreateText("Zusammen", 17);
         label.Foreground = Find("MutedBrush");
         content.Children.Add(label);
         Rows.Children.Add(new Border
         {
-            Margin = new Thickness(36, 0, 0, 0), Padding = new Thickness(8, 0, 8, 0),
-            BorderBrush = Find("LineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Child = content,
+            Padding = new Thickness(8, 0, 8, 0), BorderBrush = Find("LineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Child = content,
         });
     }
 
-    private void AddMod(AffixItem item, ModOdds mod, bool isMarked, bool hasLords, string? source = null)
+    private void AddMod(AffixItem item, ModOdds mod, ModOdds? wanted, bool hasLords)
     {
-        var star = new ToggleButton { Style = (Style)FindResource("StarButton"), IsChecked = isMarked };
-        star.Click += (_, _) =>
-        {
-            _settings.Change(() =>
-            {
-                if (!_settings.MarkedMods.Remove(mod.Key))
-                    _settings.MarkedMods.Add(mod.Key);
-            });
-            WishesChanged?.Invoke();
-            Refresh();
-        };
-
+        var ink = wanted is null ? "TextBrush" : "AccentBrush";
         var content = new DockPanel { MinHeight = 38 };
-        AddRight(content, CreateNumber(Percent(mod.Chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
-        if (source is null)
-        {
-            AddRight(content, CreateNumber(TierRange(mod), "TextBrush", 17), 52);
-        }
-        else
-        {
-            var icon = CreateIcon(source, 32);
-            icon.ToolTip = source;
-            AddRight(content, icon, 32);
-        }
+        AddRight(content, CreateNumber(Percent((wanted ?? mod).Chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
+        AddRight(content, CreateNumber(TierRange(wanted ?? mod), ink, 17), 52);
         AddRight(content, CreateKind(mod.Kind), 48);
         if (hasLords)
         {
@@ -601,30 +885,25 @@ internal sealed partial class AffixWindow : SideWindow
             AddRight(content, lord, 80);
         }
         var name = CreateText(mod.Name, 17);
-        if (source is not null)
-        {
-            name.TextWrapping = TextWrapping.Wrap;
-            name.Margin = new Thickness(0, 6, 0, 6);
-        }
+        name.Foreground = Find(ink);
         content.Children.Add(name);
 
-        var key = mod.Key + source;
-        var isOpen = _tab.OpenMod == key;
+        var isOpen = _tab.OpenMod == mod.Key;
         var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.Name };
         AutomationProperties.SetName(button, mod.Name);
         button.Click += (_, _) =>
         {
-            _tab.OpenMod = isOpen ? null : key;
+            _tab.OpenMod = isOpen ? null : mod.Key;
             Refresh();
         };
-        Rows.Children.Add(new DockPanel { Children = { star, button } });
+        Rows.Children.Add(button);
         if (isOpen)
-            AddTiers(item, mod);
+            AddTiers(item, mod, wanted);
     }
 
-    private void AddTiers(AffixItem item, ModOdds mod)
+    private void AddTiers(AffixItem item, ModOdds mod, ModOdds? wanted)
     {
-        var area = new StackPanel { Margin = new Thickness(44, 2, 8, 10) };
+        var area = new StackPanel { Margin = new Thickness(24, 2, 8, 10) };
         foreach (var (tier, isPossible, chance) in mod.Tiers)
         {
             var ink = isPossible ? "TextBrush" : "MutedBrush";
@@ -633,7 +912,7 @@ internal sealed partial class AffixWindow : SideWindow
             AddRight(row, CreateNumber(result, ink, 16, TextAlignment.Right), 74);
             if (TierLabel(tier) is { Length: > 0 } label)
             {
-                var number = CreateNumber(label, ink, 16);
+                var number = CreateNumber(label, wanted?.Tiers.Any(good => good.Tier == tier) == true ? "AccentBrush" : ink, 16);
                 number.Width = 40;
                 row.Children.Add(number);
             }
@@ -656,11 +935,8 @@ internal sealed partial class AffixWindow : SideWindow
             icon.Margin = new Thickness(0, 0, 10, 0);
             var source = CreateText(essence.Source, 16);
             source.Foreground = Find("MutedBrush");
-            var text = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { new TextBlock { Text = essence.Text, TextWrapping = TextWrapping.Wrap }, source },
-            };
+            var effect = new TextBlock { Text = essence.Text, TextWrapping = TextWrapping.Wrap, Foreground = Find(IsWanted(essence) ? "AccentBrush" : "TextBrush") };
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { effect, source } };
 
             var content = new DockPanel { Children = { icon } };
             var cost = CreatePrice(price, 17, 22);
@@ -687,6 +963,7 @@ internal sealed partial class AffixWindow : SideWindow
         if (_tab.Item is not { } item || CraftingOrbs.For(item).FirstOrDefault(orb => Same(orb.Label, step.Orb)) is not { } orb)
             return;
         _tab.Orb = orb.Label;
+        _tab.Picking = null;
         _tab.OpenMod = null;
         // Ohne Angabe meint Claude die erste
         _tab.Strength = Math.Max(0, orb.Strengths.ToList().FindIndex(option => Same(option.Label, step.Strength)));
@@ -784,6 +1061,9 @@ internal sealed partial class AffixWindow : SideWindow
     private string TierLabel(PoolTier tier) =>
         _tab.Item!.Pool.Mods.Any(mod => mod.Tiers.Any(known => known.Tier == tier.Tier && known.Text == tier.Text))
         || _tab.Item.Pool.Specials.Any(mod => mod.Tier == tier.Tier && mod.Text == tier.Text) ? $"T{tier.Tier}" : "";
+
+    private static string ChanceText(double known, bool hasUnknown) =>
+        !hasUnknown ? Percent(known) : known > 0 ? $"{Percent(known)} + ?" : "?";
 
     private static string Percent(double? chance) => chance switch
     {
