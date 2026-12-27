@@ -66,6 +66,8 @@ internal sealed partial class ChatWindow : SideWindow
     // Der Stand eines Gesprächs hat sich geändert oder ein anderes ist vorne
     public event Action? TalkChanged;
 
+    public event Action<AskProgress>? AskStarted;
+
     public TalkState State => StateOf(_talk);
 
     // Items, zu denen eine neue Antwort da ist
@@ -134,6 +136,8 @@ internal sealed partial class ChatWindow : SideWindow
     }
 
     protected override void SaveSize() => _settings.Change(() => _settings.ClaudeSize = new WindowSize(Width, Height));
+
+    public bool IsShowing(ItemNotes notes) => _isOpen && _talk.Notes == notes;
 
     public TalkState StateOf(ItemNotes notes) =>
         _talks.TryGetValue(notes, out var talk) ? StateOf(talk) : notes.Talk.Count > 0 ? TalkState.Open : TalkState.None;
@@ -285,6 +289,9 @@ internal sealed partial class ChatWindow : SideWindow
 
         using var running = talk.Running = new CancellationTokenSource();
         var work = new Work(this, talk);
+        // Bei eigenen Fragen ist die Beschriftung die Frage selbst
+        var progress = new AskProgress(notes, _isGeneral ? AskTimes.General : label == question ? AskTimes.Question : label);
+        AskStarted?.Invoke(progress);
         UpdateTalk();
         Scroller.ScrollToBottom();
         var hasSlot = false;
@@ -296,12 +303,14 @@ internal sealed partial class ChatWindow : SideWindow
             await Slots.WaitAsync(running.Token);
             hasSlot = true;
             work.Start();
+            progress.Start();
             var state = await ClaudeCode.GetStateAsync(running.Token);
             if (state != ClaudeState.Ready)
             {
                 notes.Talk.Remove(entry);
                 work.Remove();
                 var reason = state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.";
+                progress.Fail(reason);
                 ShowProblem(talk, asked, label, question, reason, state == ClaudeState.LoggedOut);
                 return;
             }
@@ -312,8 +321,13 @@ internal sealed partial class ChatWindow : SideWindow
             talk.Session ??= CreateSession(null);
             var answer = await talk.Session.AskAsync<ClaudeAnswer>(
                 message, item, _settings.ClaudeModel,
-                (tool, input) => Dispatcher.Invoke(() => work.Step(tool, input)), running.Token);
+                (tool, input) => Dispatcher.Invoke(() =>
+                {
+                    work.Step(tool, input);
+                    progress.Step(tool, ClaudeAnswer.Describe(tool, input).Running);
+                }), running.Token);
             entry.Answer = answer;
+            progress.Finish();
             work.Remove();
             ShowAnswer(talk.Panel, answer);
             if (item is not null && notes.Item is { } now && !now.IsSameItem(item))
@@ -322,6 +336,7 @@ internal sealed partial class ChatWindow : SideWindow
         catch (OperationCanceledException)
         {
             isStopped = true;
+            progress.Stop();
             work.Remove();
             talk.Panel.Children.Add(CreateText("Abgebrochen.", "MutedBrush"));
         }
@@ -335,6 +350,7 @@ internal sealed partial class ChatWindow : SideWindow
                 Win32Exception => "Claude Code lässt sich nicht starten.",
                 _ => "Die Verbindung zu Claude Code ist abgebrochen.",
             };
+            progress.Fail(problem);
             ShowProblem(talk, asked, label, question, problem, exception is ClaudeException { NeedsLogin: true });
         }
         finally

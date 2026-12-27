@@ -11,6 +11,8 @@ internal sealed class AffixCheck : IDisposable
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
     private readonly AffixWindow _window;
     private readonly ChatWindow _chat;
+    private readonly AskOverlay _progress;
+    private readonly PriceCheck _prices;
     private readonly Func<string, bool> _isForWell;
     private readonly OnOffSetting _onOff;
     private readonly ItemMemory _memory = new();
@@ -28,11 +30,14 @@ internal sealed class AffixCheck : IDisposable
     public AffixCheck(PriceCheck prices, AppSettings settings, CheckKey key, Func<string, bool> isForWell)
     {
         _isForWell = isForWell;
+        _prices = prices;
         _window = new AffixWindow(prices, settings, key);
         _window.CloseRequested += () => SetOpen(false);
         _window.TabChosen += tab => Choose(tab);
         _window.TabClosed += CloseTab;
         _chat = new ChatWindow(prices, settings, _memory.Save);
+        _progress = new AskOverlay(_chat.IsShowing);
+        _chat.AskStarted += ShowProgress;
         _chat.CloseRequested += () => SetChatOpen(false);
         _chat.StepChosen += _window.ShowStep;
         _window.SettingsRequested += () => SettingsRequested?.Invoke();
@@ -73,6 +78,11 @@ internal sealed class AffixCheck : IDisposable
 
     private void Toggle()
     {
+        if (_progress.Finished is { } notes)
+        {
+            OpenAnswer(notes);
+            return;
+        }
         // Beim Tippen im Gespräch aus dem Kurs-Fenster ist das Spiel nicht vorne
         if (_isOpen || GameWindow.FindActive() is not null)
             SetOpen(!_isOpen);
@@ -205,6 +215,12 @@ internal sealed class AffixCheck : IDisposable
         SetChatOpen(true);
     }
 
+    private void ShowProgress(AskProgress progress)
+    {
+        if (progress.Notes.Item is { } last && AffixItem.Parse(last.Text, _pools.Catalog) is { } item)
+            _progress.Add(progress, item.Name, _prices.FindPicture(item.Base), Hotkey.Combo.ToString());
+    }
+
     private void SaveItem()
     {
         var notes = _tab!.Notes;
@@ -246,6 +262,7 @@ internal sealed class AffixCheck : IDisposable
     {
         // Beim Tippen im Gespräch ist das Spiel nicht vorne, die Fenster bleiben aber
         _game = GameWindow.FindActive() ?? _game;
+        _progress.SetGame(_isInGame ? _game : null);
         if (_isOpen && _isInGame && _game is { } game)
         {
             _window.ShowOver(game);

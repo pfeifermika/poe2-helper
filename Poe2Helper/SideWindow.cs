@@ -41,6 +41,8 @@ internal abstract class SideWindow : Window
     // Fenster mit Eingabefeld brauchen die Tastatur und nehmen dem Spiel den Fokus
     protected virtual bool TakesFocus => false;
 
+    protected virtual bool IsClickThrough => false;
+
     // Gibt die Größe zurück, die das Fenster tatsächlich bekommen hat
     protected virtual Size Resize(double width, double height) => new(ActualWidth, ActualHeight);
 
@@ -68,13 +70,13 @@ internal abstract class SideWindow : Window
             window.Show();
     }
 
-    public static List<System.Drawing.Rectangle> AreasOver(System.Drawing.Rectangle area) => All
-        .Where(window => window.IsVisible)
+    public static List<System.Drawing.Rectangle> AreasOver(System.Drawing.Rectangle area, SideWindow? except = null) => All
+        .Where(window => window.IsVisible && window != except)
         .Select(window => window.ScreenArea())
         .Where(window => window.IntersectsWith(area))
         .ToList();
 
-    private System.Drawing.Rectangle ScreenArea()
+    protected virtual System.Drawing.Rectangle ScreenArea()
     {
         GetWindowRect(new WindowInteropHelper(this).Handle, out var area);
         return System.Drawing.Rectangle.FromLTRB(area.Left, area.Top, area.Right, area.Bottom);
@@ -98,7 +100,7 @@ internal abstract class SideWindow : Window
         Show();
     }
 
-    private void Place(int x, int y)
+    protected void Place(int x, int y)
     {
         var width = (int)(Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
         var right = Math.Max(_game.Left, _game.Right - width - Gap);
@@ -214,6 +216,8 @@ internal abstract class SideWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         var style = TakesFocus ? WS_EX_TOOLWINDOW : WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        if (IsClickThrough)
+            style |= WS_EX_TRANSPARENT;
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | style);
         if (!TakesFocus)
             HwndSource.FromHwnd(handle)!.AddHook(KeepGameActive);
@@ -228,6 +232,7 @@ internal abstract class SideWindow : Window
     }
 
     private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WM_MOUSEACTIVATE = 0x0021;
