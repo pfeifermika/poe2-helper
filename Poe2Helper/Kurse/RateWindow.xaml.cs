@@ -21,7 +21,6 @@ internal sealed partial class RateWindow : Window
     private const double FixedHeight = 320;
     private const double SmallestOther = 0.1;
     private const double DragDistance = 6;
-    private const int HiddenDistance = 2000;
 
     private readonly RateService _service;
     private readonly AppSettings _settings;
@@ -52,15 +51,6 @@ internal sealed partial class RateWindow : Window
         Favorites.ItemsSource = _favorites;
         _service.Changed += Reload;
         Reload();
-    }
-
-    // Das erste Anzeigen dauert rund eine halbe Sekunde, jedes weitere 20 ms (gemessen)
-    public void Prepare()
-    {
-        var screen = System.Windows.Forms.SystemInformation.VirtualScreen;
-        WindowPosition.Move(new WindowInteropHelper(this).EnsureHandle(), screen.Right + HiddenDistance, screen.Top);
-        Show();
-        Hide();
     }
 
     public void Toggle()

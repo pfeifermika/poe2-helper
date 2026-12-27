@@ -65,6 +65,14 @@ internal sealed class AffixCheck : IDisposable
         _pools.Start();
     }
 
+    public void Prepare()
+    {
+        if (!_onOff.IsOn)
+            return;
+        ShowTabs();
+        WindowPosition.Prepare(_window);
+    }
+
     public bool IsWindow(IntPtr window) => _window.IsHandle(window);
 
     public bool IsChat(IntPtr window) => _chat.IsHandle(window);

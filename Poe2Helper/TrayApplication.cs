@@ -13,6 +13,9 @@ namespace Poe2Helper;
 
 internal sealed class TrayApplication : IDisposable
 {
+    // So lange ist der Mirror noch am Verschwinden, das Vorbereiten würde ihn anhalten
+    private static readonly TimeSpan PrepareDelay = TimeSpan.FromSeconds(0.6);
+
     private readonly ExchangeRates _exchangeRates;
     private readonly CheckKey _checkKey;
     private readonly ItemChecker _itemChecker;
@@ -131,16 +134,25 @@ internal sealed class TrayApplication : IDisposable
         if (isFirstRun)
         {
             ShowSettings();
+            PrepareWindows();
             if (_updates.IsAvailable)
                 await _updates.CheckAsync();
             return;
         }
 
         var overlay = new UpdateOverlay(_updates);
-        // Läuft das Spiel schon, käme sonst der Mirror zweimal zugleich
+        // Läuft das Spiel schon, käme sonst der Mirror zweimal zugleich, und das Vorbereiten hielte ihn an
         _start.IsPaused = true;
         await (installed is null ? overlay.SearchAsync() : overlay.ShowInstalledAsync(installed));
+        await Task.Delay(PrepareDelay);
+        PrepareWindows();
         _start.IsPaused = false;
+    }
+
+    private void PrepareWindows()
+    {
+        _affixes.Prepare();
+        _exchangeRates.Prepare();
     }
 
     public void ShowSettings()

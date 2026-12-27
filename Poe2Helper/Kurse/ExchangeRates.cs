@@ -33,11 +33,9 @@ internal sealed class ExchangeRates : IDisposable
         MenuItem = new ToolStripMenuItem("Kurse aktualisieren", null, (_, _) => Service.Refresh());
     }
 
-    public void Start()
-    {
-        _window.Prepare();
-        Service.Start();
-    }
+    public void Start() => Service.Start();
+
+    public void Prepare() => WindowPosition.Prepare(_window);
 
     public void SetInGame(bool isInGame)
     {
