@@ -249,7 +249,8 @@ internal sealed partial class ChatWindow : SideWindow
 
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter)
+        // Umschalt+Enter macht eine neue Zeile
+        if (e.Key != Key.Enter || Keyboard.Modifiers == ModifierKeys.Shift)
             return;
         e.Handled = true;
         Send();

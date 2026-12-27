@@ -118,16 +118,17 @@
 
         <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" Padding="12,10">
             <DockPanel>
-                <Button x:Name="SendButton" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource ActionButton}"
+                <Button x:Name="SendButton" DockPanel.Dock="Right" Margin="8,0,0,1" VerticalAlignment="Bottom" Style="{StaticResource ActionButton}"
                         Content="Senden" Click="OnSendClick" />
-                <Border CornerRadius="5" Background="{StaticResource FieldBrush}" Height="38">
+                <Border CornerRadius="5" Background="{StaticResource FieldBrush}" MinHeight="38">
                     <Grid>
                         <TextBlock x:Name="Placeholder" Text="Frage zum Item" Margin="12,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" />
-                        <TextBox x:Name="Input" Margin="9,0" VerticalContentAlignment="Center" BorderThickness="0"
+                        <TextBox x:Name="Input" Margin="9,0" Padding="0,6" MaxHeight="170" VerticalContentAlignment="Center" BorderThickness="0"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                  Background="Transparent" Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}"
                                  SelectionBrush="{StaticResource AccentBrush}" FocusVisualStyle="{x:Null}"
-                                 AutomationProperties.Name="Frage zum Item" TextChanged="OnInputChanged" KeyDown="OnInputKeyDown" />
+                                 AutomationProperties.Name="Frage zum Item" TextChanged="OnInputChanged" PreviewKeyDown="OnInputKeyDown" />
                     </Grid>
                 </Border>
             </DockPanel>
