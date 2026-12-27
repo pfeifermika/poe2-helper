@@ -120,7 +120,7 @@ internal sealed class RateService : IDisposable
 
         await TryAsync(async () => SetCatalog(await Task.Run(() => CatalogSource.LoadLeaguesAsync(Catalog, token), token)), token);
         DropOtherLeague();
-        if (DateTimeOffset.UtcNow - Catalog.NamesLoadedAt > CatalogAge)
+        if (DateTimeOffset.UtcNow - Catalog.NamesLoadedAt > CatalogAge || Catalog.Pictures.Count == 0)
             await TryAsync(async () => SetCatalog(await Task.Run(() => CatalogSource.LoadNamesAsync(Catalog, token), token)), token);
 
         HasFailed = League is not { } league || Catalog.Names.Count == 0 || !await TryAsync(() => LoadRatesAsync(league, token), token);

@@ -45,7 +45,7 @@ internal sealed class TrayApplication : IDisposable
         _genesis = new GenesisTree(settings);
         _buffs = new BuffTimer(settings, _keyboard);
         _updates = new AppUpdates(exit);
-        _hotkeys = [_exchangeRates.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
+        _hotkeys = [_exchangeRates.Hotkey, _affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
 
         _exchangeRates.SettingsRequested += OpenSettings;
         _affixes.SettingsRequested += OpenSettings;
@@ -136,8 +136,8 @@ internal sealed class TrayApplication : IDisposable
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(
-                _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _affixes.OnOff, _well.OnOff, _expedition.OnOff,
-                _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey], _buffs, _updates);
+                _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff,
+                _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
             _settingsWindow.Show();
         }

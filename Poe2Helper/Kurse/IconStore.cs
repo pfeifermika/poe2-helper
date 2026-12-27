@@ -10,6 +10,7 @@ namespace Poe2Helper.Kurse;
 internal sealed class IconStore
 {
     public const char TierMark = '#';
+    public const string PictureUrl = "https://repoe-fork.github.io/poe2/Art/2DItems/";
 
     private const string NinjaUrl = "https://assets.poe.ninja/";
     private const string GggUrl = "https://web.poecdn.com/gen/image/";
@@ -101,6 +102,8 @@ internal sealed class IconStore
         string name;
         if (url.StartsWith(NinjaUrl, StringComparison.Ordinal))
             name = Path.ChangeExtension(url[NinjaUrl.Length..].Replace('/', '_'), ".png");
+        else if (url.StartsWith(PictureUrl, StringComparison.Ordinal))
+            name = Path.ChangeExtension(url[PictureUrl.Length..].Replace('/', '_'), ".png");
         else if (url.StartsWith(GggUrl, StringComparison.Ordinal))
             // Prüfsumme und Dateiname, der Rest ist zu lang für einen Dateinamen
             name = string.Join('_', url.Split('/')[^2..]);

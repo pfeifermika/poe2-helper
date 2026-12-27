@@ -31,7 +31,7 @@ internal sealed class CraftingTools(CraftingData data)
 
     [McpServerTool(Name = "current_item", ReadOnly = true)]
     [Description("""
-        The Normal, Magic or Rare item the player last checked in the game, with its mods and tiers, free slots,
+        The Normal, Magic or Rare item the player last checked in the game or last selected in the app, with its mods and tiers, free slots,
         the player's goal mods (starred in the app), mods the player gives up (isUnwanted) and every orb, omen and essence that works on it.
         Alloys work like Perfect Essences, they are listed as essences of the orb Essence.
         Call this first.

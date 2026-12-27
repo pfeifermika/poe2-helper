@@ -71,6 +71,8 @@ internal sealed class PriceCheck(RateService service)
 
     public string? FindImage(string name) => service.Catalog.FindImage(name);
 
+    public string? FindPicture(string baseType) => service.Catalog.FindPicture(baseType);
+
     private static ValueTier TierOf(string unit) => unit switch
     {
         Orbs.Divine => ValueTier.High,

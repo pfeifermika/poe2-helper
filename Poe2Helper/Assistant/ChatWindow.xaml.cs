@@ -8,8 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Poe2Helper.Affixes;
 using Poe2Helper.Kurse;
@@ -68,14 +66,10 @@ internal sealed partial class ChatWindow : SideWindow
     // Der Stand eines Gesprächs hat sich geändert oder ein anderes ist vorne
     public event Action? TalkChanged;
 
-    public TalkState State =>
-        _talk.Running is not null ? TalkState.Working
-        : _talk.IsUnread ? TalkState.Answered
-        : _talk.Panel.Children.Count > 0 ? TalkState.Open
-        : TalkState.None;
+    public TalkState State => StateOf(_talk);
 
-    // Ein anderes Item, zu dem eine neue Antwort da ist
-    public ItemNotes? AnsweredItem => _talks.Values.FirstOrDefault(talk => talk != _talk && talk.IsUnread)?.Notes;
+    // Items, zu denen eine neue Antwort da ist
+    public IEnumerable<ItemNotes> AnsweredItems => _talks.Values.Where(talk => talk.IsUnread).Select(talk => talk.Notes);
 
     // Das Gespräch zu einem Item mit eigener Sitzung, eigenem Verlauf und eigener Eingabe
     private sealed class Talk(ItemNotes notes)
@@ -140,6 +134,15 @@ internal sealed partial class ChatWindow : SideWindow
     }
 
     protected override void SaveSize() => _settings.Change(() => _settings.ClaudeSize = new WindowSize(Width, Height));
+
+    public TalkState StateOf(ItemNotes notes) =>
+        _talks.TryGetValue(notes, out var talk) ? StateOf(talk) : notes.Talk.Count > 0 ? TalkState.Open : TalkState.None;
+
+    private static TalkState StateOf(Talk talk) =>
+        talk.Running is not null ? TalkState.Working
+        : talk.IsUnread ? TalkState.Answered
+        : talk.Panel.Children.Count > 0 ? TalkState.Open
+        : TalkState.None;
 
     // Ein anderes Item hat sein eigenes Gespräch, das bisherige arbeitet weiter
     public void SwitchItem(ItemNotes notes)
@@ -298,8 +301,8 @@ internal sealed partial class ChatWindow : SideWindow
             {
                 notes.Talk.Remove(entry);
                 work.Remove();
-                ShowProblem(talk, asked, label, question, state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.",
-                    state == ClaudeState.LoggedOut);
+                var reason = state == ClaudeState.Missing ? "Claude Code ist nicht installiert." : "Claude Code ist nicht angemeldet.";
+                ShowProblem(talk, asked, label, question, reason, state == ClaudeState.LoggedOut);
                 return;
             }
             var isChanged = item is not null && talk.Session is not null && notes.Asked?.IsSameAs(item) != true;
@@ -560,7 +563,7 @@ internal sealed partial class ChatWindow : SideWindow
             _time = new InlineNumber("0:00", 15, 15) { Foreground = muted, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(_time, Dock.Right);
             row.Children.Add(_time);
-            var spinner = CreateSpinner(window);
+            var spinner = new Spinner { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
             DockPanel.SetDock(spinner, Dock.Left);
             row.Children.Add(spinner);
             _current = new TextBlock { Text = "Startet Claude Code", Foreground = muted, FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 0, 0, 0) };
@@ -601,27 +604,6 @@ internal sealed partial class ChatWindow : SideWindow
         {
             _timer.Stop();
             _talk.Panel.Children.Remove(Panel);
-        }
-
-        private static FrameworkElement CreateSpinner(ChatWindow window)
-        {
-            var ring = new Grid
-            {
-                Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0),
-                RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(),
-            };
-            ring.Children.Add(new Ellipse { StrokeThickness = 2, Stroke = (Brush)window.FindResource("LineBrush") });
-            ring.Children.Add(new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse("M8,1 A7,7 0 0 1 15,8"), StrokeThickness = 2,
-                Stroke = (Brush)window.FindResource("AccentBrush"), StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            });
-            if (SystemParameters.ClientAreaAnimation)
-            {
-                var turn = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.8)) { RepeatBehavior = RepeatBehavior.Forever };
-                ring.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, turn);
-            }
-            return ring;
         }
     }
 }

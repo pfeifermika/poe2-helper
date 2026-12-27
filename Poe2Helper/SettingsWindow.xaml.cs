@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow : Window
     private bool _isCheckingClaude;
 
     public SettingsWindow(
-        AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting affixes, OnOffSetting well, OnOffSetting expedition,
+        AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
         HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, AppUpdates updates)
     {
         InitializeComponent();
@@ -54,7 +54,6 @@ internal sealed partial class SettingsWindow : Window
         Switches.ItemsSource = new[]
         {
             new SwitchRow("Preise", itemCheck),
-            new SwitchRow("Affixe", affixes),
             new SwitchRow("Well of Souls", well),
             new SwitchRow("Expedition", expedition),
         };

@@ -39,6 +39,12 @@ internal sealed partial record AffixItem(
     // Zu welchem Item ein Gespräch gehört
     public string TalkKey => $"{Name}|{Base}|{Level}";
 
+    // Ob dieses Item nach einem Orb so aussehen kann. Ein Magic ändert dabei seinen Namen, was drauf bleibt behält aber seinen Wert.
+    // Aus einem normalen Item wird ein Magic mit einem Mod.
+    public bool CanBecome(AffixItem other) => Base == other.Base && Level == other.Level
+        && (Name == other.Name || IsNormal && other is { IsMagic: true, Affixes.Count: 1 } || IsMagic && Affixes.Any(affix =>
+            other.Affixes.Any(kept => kept.Identity == affix.Identity && kept.Text == affix.Text)));
+
     public int SlotsFor(string kind, bool isMagic)
     {
         var slots = isMagic ? 1 : Pool.Class == "Jewel" ? JewelSlots : RareSlots;

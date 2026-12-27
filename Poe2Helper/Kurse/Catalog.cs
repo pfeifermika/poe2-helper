@@ -20,6 +20,11 @@ internal sealed record Catalog
     public IReadOnlyList<League> Leagues { get; init; } = [];
     public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, ItemKind> Kinds { get; init; } = new Dictionary<string, ItemKind>();
+    // Bilder der Basen, ohne Adresse und Endung
+    public IReadOnlyDictionary<string, string> Pictures { get; init; } = new Dictionary<string, string>();
+
+    public string? FindPicture(string baseType) =>
+        Pictures.TryGetValue(baseType, out var path) ? $"{IconStore.PictureUrl}{path}.webp" : null;
 
     // Greater und Perfect mit demselben Bild wie das normale Item bekommen II und III wie im Spiel
     public string? FindImage(string name)
@@ -38,6 +43,8 @@ internal static class CatalogSource
 {
     private const string LeaguesUrl = "https://poe.ninja/poe2/api/data/index-state";
     private const string NamesUrl = "https://repoe-fork.github.io/poe2/base_items.min.json";
+    private const string PictureFolder = "Art/2DItems/";
+    private const string PictureEnding = ".dds";
     private const string KindsUrl = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
 
     private static readonly HttpClient Client = Http.Create();
@@ -94,15 +101,31 @@ internal static class CatalogSource
         await using var stream = await Client.GetStreamAsync(NamesUrl, token);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
         var names = new Dictionary<string, string>();
+        var pictures = new Dictionary<string, string>();
         foreach (var item in document.RootElement.EnumerateObject())
         {
-            if (item.Value.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } text)
-                names[item.Name] = text;
+            if (!item.Value.TryGetProperty("name", out var name) || name.GetString() is not { Length: > 0 } text)
+                continue;
+            names[item.Name] = text;
+            if (FindPicturePath(item.Value) is { } path)
+                pictures.TryAdd(text, path);
         }
         if (!names.ContainsKey(Orbs.Divine))
             throw new JsonException("Keine Namen");
 
-        return previous with { NamesLoadedAt = DateTimeOffset.UtcNow, Names = names };
+        return previous with { NamesLoadedAt = DateTimeOffset.UtcNow, Names = names, Pictures = pictures };
+    }
+
+    // "misc" sind die Juwelen
+    private static string? FindPicturePath(JsonElement item)
+    {
+        if (!item.TryGetProperty("domain", out var domain) || domain.GetString() is not ("item" or "misc")
+            || !item.TryGetProperty("visual_identity", out var identity) || identity.ValueKind != JsonValueKind.Object
+            || !identity.TryGetProperty("dds_file", out var file) || file.GetString() is not { } path)
+            return null;
+        return path.StartsWith(PictureFolder, StringComparison.Ordinal) && path.EndsWith(PictureEnding, StringComparison.Ordinal)
+            ? path[PictureFolder.Length..^PictureEnding.Length]
+            : null;
     }
 
     // Neue Kategorien sollen nicht erst nach einem Tag kommen

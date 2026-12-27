@@ -15,6 +15,8 @@ internal sealed class ItemNotes
     public string Key { get; set; } = "";
     public IReadOnlyList<string> Unwanted { get; set; } = [];
     public LastItem? Item { get; set; }
+    // null, wenn das Item keinen Tab hat
+    public DateTimeOffset? OpenedAt { get; set; }
     // Der Stand, den Claude zuletzt gelesen hat
     public LastItem? Asked { get; set; }
     public string? SessionId { get; set; }
@@ -31,19 +33,21 @@ internal sealed class ItemMemory
 
     public ItemNotes? Find(string key) => _items.FirstOrDefault(notes => notes.Key == key);
 
-    public ItemNotes Use(string key) => Use(Find(key) ?? new ItemNotes { Key = key });
+    public IReadOnlyList<ItemNotes> FindOpen() => _items.Where(notes => notes.OpenedAt is not null).ToList();
 
-    public ItemNotes Use(ItemNotes notes)
+    // Je höher, desto länger nicht benutzt
+    public int RankOf(ItemNotes notes) => _items.IndexOf(notes);
+
+    public void Use(ItemNotes notes)
     {
         _items.Remove(notes);
         _items.RemoveAll(IsEmpty);
         _items.Insert(0, notes);
         if (_items.Count > MostItems)
             _items.RemoveRange(MostItems, _items.Count - MostItems);
-        return notes;
     }
 
     public void Save() => Storage.Save(FileName, _items.Where(notes => !IsEmpty(notes)).ToList());
 
-    private static bool IsEmpty(ItemNotes notes) => notes.Unwanted.Count == 0 && notes.Talk.Count == 0;
+    private static bool IsEmpty(ItemNotes notes) => notes.Unwanted.Count == 0 && notes.Talk.Count == 0 && notes.OpenedAt is null;
 }

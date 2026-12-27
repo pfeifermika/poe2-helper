@@ -21,6 +21,7 @@ internal sealed class AppSettings
     public bool IsWellOn { get; set; } = true;
     public bool IsExpeditionOn { get; set; } = true;
     public bool IsAffixesOn { get; set; } = true;
+    public KeyCombo AffixHotkey { get; set; } = KeyCombo.AffixDefault;
     public WindowOffset? AffixPosition { get; set; }
     public WindowSize? AffixSize { get; set; }
     public HashSet<string> MarkedMods { get; set; } = [];
