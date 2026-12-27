@@ -23,6 +23,14 @@ internal sealed class AppSettings
     public bool IsItemCheckOn { get; set; } = true;
     public bool IsWellOn { get; set; } = true;
     public bool IsExpeditionOn { get; set; } = true;
+    public bool IsTempleOn { get; set; } = true;
+    // Namen wie in Temple/web/bridge.mjs
+    public string TempleGoal { get; set; } = "Atziri";
+    public string? TempleLayout { get; set; }
+    public WindowOffset? TemplePosition { get; set; }
+    // Atlaspunkt Transcendent Progress, erst damit gibt es T4
+    public bool HasTempleProgress { get; set; }
+    public bool HasAllTemplePoints { get; set; }
     public bool IsAffixesOn { get; set; } = true;
     public KeyCombo AffixHotkey { get; set; } = KeyCombo.AffixDefault;
     public WindowOffset? AffixPosition { get; set; }

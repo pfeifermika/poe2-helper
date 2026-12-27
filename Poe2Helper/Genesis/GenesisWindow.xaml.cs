@@ -36,7 +36,7 @@ internal sealed partial class GenesisWindow : SideWindow
         var current = plans.FirstOrDefault(plan => plan.Name == settings.GenesisPlan) ?? plans[0];
         foreach (var plan in plans)
         {
-            var button = new RadioButton { Content = plan.Name, IsChecked = plan == current, Style = (Style)FindResource("PlanButton") };
+            var button = new RadioButton { Content = plan.Name, IsChecked = plan == current, Style = (Style)FindResource("ChoiceButton") };
             button.Checked += (_, _) =>
             {
                 _settings.GenesisPlan = plan.Name;

@@ -311,6 +311,13 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <TabItem Header="Vaal Temple">
+                <Border ClipToBounds="True">
+                    <StackPanel Style="{StaticResource PageRows}">
+                        <ItemsControl x:Name="TempleChoices" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
+                    </StackPanel>
+                </Border>
+            </TabItem>
             <TabItem Header="Claude">
                 <Border ClipToBounds="True">
                     <StackPanel Style="{StaticResource PageRows}">
@@ -414,6 +421,8 @@
                         <!-- Verlangt die Lizenz -->
                         <TextBlock Margin="0,4,0,0" FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                                    Text="Affix-Gewichte: poe2db.tw, CC BY-NC-SA 3.0" />
+                        <TextBlock FontSize="14" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                   Text="Tempel-Pläne: Temple Solver, github.com/HonorCodes/a-temple-solver, MPL-2.0" />
                     </StackPanel>
                 </Grid>
             </TabItem>

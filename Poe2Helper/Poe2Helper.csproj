@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
@@ -28,6 +29,7 @@
     <EmbeddedResource Include="Affixes\pools.json" LogicalName="affix-pools.json" />
     <EmbeddedResource Include="Buffs\arcane-surge.png" LogicalName="arcane-surge.png" />
     <EmbeddedResource Include="Assistant\regeln.md" LogicalName="crafting-regeln.md" />
+    <EmbeddedResource Include="Temple\web\**\*" LogicalName="temple/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -10,6 +10,7 @@ using System.Windows.Media.Animation;
 using Poe2Helper.Assistant;
 using Poe2Helper.Buffs;
 using Poe2Helper.Kurse;
+using Poe2Helper.Temple;
 
 namespace Poe2Helper;
 
@@ -34,7 +35,7 @@ internal sealed partial class SettingsWindow : Window
     private bool _isCheckingClaude;
 
     public SettingsWindow(
-        AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition,
+        AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition, TempleCheck temple,
         HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, OnOffSetting startHint, AppUpdates updates)
     {
         InitializeComponent();
@@ -54,6 +55,12 @@ internal sealed partial class SettingsWindow : Window
             new SwitchRow("Preise", itemCheck, IsSub: true),
             new SwitchRow("Well of Souls", well, IsSub: true),
             new SwitchRow("Expedition", expedition, IsSub: true),
+            new SwitchRow("Vaal Temple", temple.OnOff, IsSub: true),
+        };
+        TempleChoices.ItemsSource = new[]
+        {
+            new SwitchRow("Transcendent Progress", temple.Progress),
+            new SwitchRow("Alle 36 Atlaspunkte", temple.AllPoints),
         };
         Hotkeys.ItemsSource = hotkeyRows;
         BuffKey.Content = buffRow;

@@ -7,6 +7,7 @@ using Poe2Helper.Genesis;
 using Poe2Helper.Hideout;
 using Poe2Helper.ItemCheck;
 using Poe2Helper.Kurse;
+using Poe2Helper.Temple;
 using Poe2Helper.WellOfSouls;
 
 namespace Poe2Helper;
@@ -18,6 +19,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly ItemChecker _itemChecker;
     private readonly WellCheck _well;
     private readonly AffixCheck _affixes;
+    private readonly TempleCheck _temple;
     private readonly ExpeditionCheck _expedition;
     private readonly HideoutCommand _hideout;
     private readonly GenesisTree _genesis;
@@ -41,6 +43,8 @@ internal sealed class TrayApplication : IDisposable
         _itemChecker = new ItemChecker(_exchangeRates.Prices, settings, _checkKey);
         _well = new WellCheck(settings, _checkKey);
         _affixes = new AffixCheck(_exchangeRates.Prices, settings, _checkKey, _well.IsMeant);
+        // Vor Expedition, im Tempel gehört der Blick auf den Bildschirm der Konsole
+        _temple = new TempleCheck(settings, _checkKey, _keyboard);
         _expedition = new ExpeditionCheck(_exchangeRates.Prices, settings, _checkKey);
         _hideout = new HideoutCommand(settings);
         _genesis = new GenesisTree(settings);
@@ -77,7 +81,7 @@ internal sealed class TrayApplication : IDisposable
             if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window)
                 || _settingsWindow?.IsOverGame(window) == true)
                 SetInGame(false, keepWindows: true);
-            else if (!_genesis.IsWindow(window))
+            else if (!_genesis.IsWindow(window) && !_temple.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
         };
         _exchangeRates.Start();
@@ -98,6 +102,7 @@ internal sealed class TrayApplication : IDisposable
         if (keepWindows)
             return;
         _genesis.SetInGame(isInGame);
+        _temple.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
         _start.SetInGame(isInGame);
@@ -138,7 +143,7 @@ internal sealed class TrayApplication : IDisposable
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(
-                _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff,
+                _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _temple,
                 _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _start.OnOff, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
@@ -159,6 +164,7 @@ internal sealed class TrayApplication : IDisposable
         _genesis.Dispose();
         _hideout.Dispose();
         _expedition.Dispose();
+        _temple.Dispose();
         _affixes.Dispose();
         _well.Dispose();
         _itemChecker.Dispose();
