@@ -12,6 +12,8 @@ internal sealed class TempleCheck : IDisposable
     // So heißen im Log die Vaal Ruins und der Tempel
     private const string TempleAreas = "Incursion";
     private const int HideMs = 50;
+    // Damit schließt sich auch die Konsole
+    private static readonly HashSet<Keys> LeaveKeys = [Keys.Escape, Keys.W, Keys.A, Keys.S, Keys.D];
     // Schnelles Lesen soll keine Meldung aufblitzen lassen
     private const int ShowReadingMs = 300;
 
@@ -125,6 +127,12 @@ internal sealed class TempleCheck : IDisposable
                 _bar.ShowOver(game);
             }
             var plan = await reading;
+            // Schon losgelaufen, die Konsole ist zu
+            if (LeaveKeys.Any(KeyState.IsDown))
+            {
+                Close();
+                return;
+            }
             if (!plan.IsFound)
             {
                 Close();
@@ -283,8 +291,7 @@ internal sealed class TempleCheck : IDisposable
 
     private void OnKey(Keys key)
     {
-        // Esc schließt auch die Konsole
-        if (key == Keys.Escape && _isInGame)
+        if (LeaveKeys.Contains(key) && _isInGame)
             Close();
     }
 
@@ -292,10 +299,19 @@ internal sealed class TempleCheck : IDisposable
     {
         if (_plan is not { } plan)
             return;
-        if (plan.Steps.Any(step => step.Tile == tile))
+        if (plan.Steps.Any(step => step.Tile == tile) && _done.Add(tile))
         {
-            if (_done.Add(tile))
-                _marks.ShowPlan(plan, _done, _game);
+            _marks.ShowPlan(plan, _done, _game);
+        }
+        else if (isDown && plan.Medallions.Any(medallion => medallion.Tile == tile))
+        {
+            // Eingesetzt. Wie die übrigen Medaillons nachrücken, ist nicht bekannt, sie verlieren deshalb ihren Rahmen
+            _plan = plan with
+            {
+                Medallions = plan.Medallions.Where(medallion => medallion.Tile != tile).Select(medallion => medallion with { From = null }).ToList(),
+                Reroll = null,
+            };
+            _marks.ShowPlan(_plan, _done, _game);
         }
         // Erst beim Loslassen, sonst trifft das den ersten Raum der Auswahl
         else if (!isDown && plan.Unclear.Contains(tile))

@@ -18,6 +18,8 @@ internal sealed record TemplePlan
 {
     public bool IsFound { get; init; }
     public TempleGeometry Geometry { get; init; } = new(0, 0, 1, 1);
+    // Alle Karten auf der Hand von oben nach unten
+    public IReadOnlyList<TempleArea> Cards { get; init; } = [];
     public IReadOnlyList<TempleStep> Steps { get; init; } = [];
     public IReadOnlyList<TempleMedallion> Medallions { get; init; } = [];
     public TempleArea? Reroll { get; init; }

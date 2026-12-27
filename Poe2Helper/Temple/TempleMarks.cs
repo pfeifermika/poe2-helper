@@ -117,14 +117,15 @@ internal sealed class TempleMarks : SideWindow
         private static readonly Typeface TextFace = new("Segoe UI");
         private static readonly Typeface NameFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
-        private readonly Brush _step = Find("AccentBrush");
-        private readonly Brush _medallion = Freeze(Color.FromRgb(0x5F, 0xB4, 0xE5));
+        // Farben aus dem Spiel: mögliche Felder sind grün, ausgewählte Karten und Medaillons gold
+        private readonly Brush _tile = Freeze(Color.FromRgb(0xA4, 0xD0, 0x3C));
+        private readonly Brush _tileFill = Freeze(Color.FromArgb(0x48, 0x60, 0x8D, 0x0C));
+        private readonly Brush _card = Freeze(Color.FromRgb(0xEC, 0xD4, 0x6D));
         private readonly Brush _unclear = Find("ErrorBrush");
         private readonly Brush _text = Find("TextBrush");
         private readonly Brush _muted = Find("MutedBrush");
         private readonly Brush _background = Find("BackgroundBrush");
         private readonly Brush _line = Find("LineBrush");
-        private readonly Brush _stepFill = Freeze(Color.FromArgb(0x38, 0xDB, 0xB6, 0x6C));
 
         private TemplePlan _plan = new();
         private IReadOnlySet<int> _done = new HashSet<int>();
@@ -190,21 +191,21 @@ internal sealed class TempleMarks : SideWindow
             foreach (var tile in _plan.Missing)
                 DrawTile(context, tile, null, new Pen(_muted, 2) { DashStyle = DashStyles.Dot });
             foreach (var medallion in _plan.Medallions)
-                DrawTile(context, medallion.Tile, null, new Pen(_medallion, 3));
+                DrawTile(context, medallion.Tile, null, new Pen(_card, 3));
             foreach (var step in _plan.Steps)
             {
                 var isDone = _done.Contains(step.Tile);
-                DrawTile(context, step.Tile, isDone ? null : _stepFill, new Pen(_step, isDone ? 1.5 : 4));
+                DrawTile(context, step.Tile, isDone ? null : _tileFill, new Pen(_tile, isDone ? 1.5 : 4));
             }
 
             foreach (var medallion in _plan.Medallions)
             {
                 var sign = Signs.GetValueOrDefault(medallion.Kind, Again);
                 var center = CenterOf(medallion.Tile);
-                DrawBadge(context, new Point(center.X + Grid.Dx * 0.5, center.Y - Grid.Dy * 0.5), sign, SignFace, _medallion);
-                DrawFrom(context, medallion.From, sign, SignFace, _medallion);
+                DrawBadge(context, new Point(center.X + Grid.Dx * 0.5, center.Y - Grid.Dy * 0.5), sign, SignFace, _card);
+                DrawFrom(context, medallion.From, sign, SignFace, _card);
             }
-            DrawFrom(context, _plan.Reroll, Again, SignFace, _medallion);
+            DrawFrom(context, _plan.Reroll, Again, SignFace, _card);
 
             for (var i = 0; i < _plan.Steps.Count; i++)
             {
@@ -213,11 +214,11 @@ internal sealed class TempleMarks : SideWindow
                 var top = new Point(center.X, center.Y - Grid.Dy * 0.62);
                 if (_done.Contains(step.Tile))
                 {
-                    DrawBadge(context, top, Check, SignFace, _step);
+                    DrawBadge(context, top, Check, SignFace, _tile);
                     continue;
                 }
-                DrawBadge(context, top, $"{i + 1}", NumberFace, _step);
-                DrawFrom(context, step.From, $"{i + 1}", NumberFace, _step);
+                DrawBadge(context, top, $"{i + 1}", NumberFace, _tile);
+                DrawFrom(context, step.From, $"{i + 1}", NumberFace, _card);
             }
 
             foreach (var tile in _plan.Unclear)
@@ -250,9 +251,27 @@ internal sealed class TempleMarks : SideWindow
         private void DrawTile(DrawingContext context, int tile, Brush? fill, Pen pen) =>
             context.DrawGeometry(fill, pen, CreateDiamond(CenterOf(tile), Grid.Dx * 0.88, Grid.Dy * 0.88));
 
-        private void DrawFrom(DrawingContext context, TempleArea? from, string text, Typeface face, Brush brush)
+        // Nach jedem Legen rücken die übrigen Karten im Spiel neu in die Mitte
+        private TempleArea? FindNow(TempleArea area)
         {
-            if (from is null)
+            var used = _plan.Steps.Where(step => _done.Contains(step.Tile)).Select(step => step.From).OfType<TempleArea>().ToList();
+            // Wie die Medaillons nachrücken, ist nicht bekannt
+            if (area.IsMedallion)
+                return used.Any(other => other.IsMedallion) ? null : area;
+
+            var cards = _plan.Cards;
+            var left = cards.Except(used).ToList();
+            var place = left.IndexOf(area);
+            if (place < 0 || cards.Count < 2)
+                return area;
+            var gap = (cards[^1].Y - cards[0].Y) / (cards.Count - 1);
+            var middle = (cards[^1].Y + cards[0].Y) / 2;
+            return area with { Y = middle + (place - (left.Count - 1) / 2.0) * gap };
+        }
+
+        private void DrawFrom(DrawingContext context, TempleArea? source, string text, Typeface face, Brush brush)
+        {
+            if (source is null || FindNow(source) is not { } from)
                 return;
             var pen = new Pen(brush, 4);
             if (from.IsMedallion)

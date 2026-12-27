@@ -182,6 +182,7 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
   const answer = {
     isFound: true,
     geometry: capture.geometry,
+    cards: cardAreas,
     steps: [],
     medallions: [],
     reroll: null,
