@@ -268,12 +268,16 @@ internal sealed class TempleCheck : IDisposable
             return ("Maus vom Tempel nehmen und neu prüfen", true);
         if (plan.Steps.Count == 0 && plan.Unclear.Count > 0)
             return ("Feld mit ? anklicken und Raum wählen", true);
+        if (plan.NeedsSlots)
+            return ("Belohnung anklicken, Maus weg und neu prüfen", true);
         if (plan.IsRoyalAtRisk)
             return ("Royal Access geht verloren, der Weg zu Atziri fehlt", true);
         if (plan.Reroll is not null)
             return ("Nach dem Legen Puhuarte, dann neu prüfen", false);
         if (plan.Steps.Count > 0)
             return (null, false);
+        if (plan.HasRewards)
+            return ("Keine Belohnung nötig, Plätze frei lassen", false);
         return (plan.HasCards ? "Keine Karte passt" : "Keine Karten mehr", false);
     }
 

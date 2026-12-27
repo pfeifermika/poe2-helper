@@ -25,6 +25,9 @@ internal sealed record TemplePlan
     public IReadOnlyList<TempleArea> UnclearCards { get; init; } = [];
     public bool IsCovered { get; init; }
     public bool HasCards { get; init; }
+    // Belohnungen vom Architect, dafür muss das Spiel die erlaubten Felder grün zeigen
+    public bool HasRewards { get; init; }
+    public bool NeedsSlots { get; init; }
     public bool IsRoyalAtRisk { get; init; }
     // Was zum eigenen Layout noch fehlt
     public IReadOnlyList<int> Missing { get; init; } = [];

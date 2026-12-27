@@ -4,8 +4,9 @@ import { locateBoard, pathConflicts, raisedByMedallion, readGround, readTier } f
 import { readTrays } from './solver/capture-trays.mjs'
 import { applyCapture } from './solver/capture-state.mjs'
 import { decodeLayout, encodeLayout } from './solver/blueprint.mjs'
+import { newEncounter, planEncounter } from './solver/encounters.mjs'
 import { atlasRules, atziriDoor, markSpentUpgrades, place, reachable, royalAtRisk } from './solver/engine.mjs'
-import { biomes, rooms } from './solver/rooms.mjs'
+import { biomes, restricted, rooms } from './solver/rooms.mjs'
 import { initial, planTurn, restore, roomMedallions } from './solver/state.mjs'
 import { isMatch, layoutOf, roomsIn } from './solver/target.mjs'
 
@@ -15,6 +16,15 @@ const goals = {
   Snake: {},
   Layout: { custom: true },
 }
+
+// Wie sie im Spiel heißen, wo der Solver eigene Namen hat
+const gameNames = {
+  reward: 'Kishara’s Vault',
+  gems: 'Vault of Reverence',
+  augments: 'Jiquani’s Vault',
+  tablets: 'Tablet Research Vault',
+}
+const nameOf = (id) => gameNames[id] ?? rooms[id].name
 
 let templates
 let capture
@@ -56,6 +66,42 @@ function readPoweredPath(image, { x, y, dx, dy }, i) {
   return readGround(image, cx, cy, dx, dy)
 }
 
+// Der Solver gibt für Belohnungen vom Architect nur leere Karten zurück. Als Sacrifice Room getarnt bleiben ihre Plätze erhalten.
+function readCards(image, geometry) {
+  const disguised = templates.map((t) => (restricted.includes(t.id) ? { ...t, id: 'sacrificial' } : t))
+  const { hand, inventory } = readTrays(image, geometry, disguised, bestMatch)
+  const types = templates.filter((t) => t.kind === 'room').map((t) => ({ ...t, pts: t.smoothed }))
+  hand?.items.forEach((card, n) => {
+    if (card?.id !== 'sacrificial') return
+    const { x, y, size } = hand.positions[n]
+    const dx = size / 2.2
+    const [name] = bestMatch(image, types, x, y, [0.74, 0.8, 0.86, 0.92, 0.98].map((r) => r * dx), Math.ceil(dx * 0.1))
+    card.id = types.find((t) => t.name === name).id
+  })
+  return { hand, inventory }
+}
+
+// Felder, die das Spiel für die ausgewählte Karte grün färbt
+function readSlots({ w, h, pixels }, { x, y, dx, dy }, board) {
+  const slots = []
+  for (let i = 0; i < 81; i++) {
+    if (board[i] !== null) continue
+    const cx = x + ((i % 9) - Math.floor(i / 9)) * dx
+    const cy = y + ((i % 9) + Math.floor(i / 9)) * dy
+    let green = 0
+    let count = 0
+    for (let row = Math.max(0, Math.ceil(cy - dy)); row <= Math.min(h - 1, cy + dy); row++)
+      for (let col = Math.max(0, Math.ceil(cx - dx)); col <= Math.min(w - 1, cx + dx); col++) {
+        if (Math.abs(col - cx) / dx + Math.abs(row - cy) / dy > 0.94) continue
+        const k = 4 * (row * w + col)
+        if (pixels[k + 1] > pixels[k] + 6 && pixels[k + 1] > pixels[k + 2] + 7) green++
+        count++
+      }
+    if (green > count * 0.06) slots.push(i)
+  }
+  return slots
+}
+
 function recognize(image) {
   const geometry = locateBoard(image, templates, bestMatch)
   if (!geometry) return null
@@ -66,11 +112,11 @@ function recognize(image) {
     if (path) board[i] = path
     return !path
   })
-  const { hand, inventory } = readTrays(image, geometry, templates, bestMatch)
+  const { hand, inventory } = readCards(image, geometry)
   // Wo eine Path-Karte nicht anliegen darf, war der Path vorher ein Raum
   for (const i of Object.keys(pathConflicts(image, geometry, board, hand)))
     if (board[i]?.id === 'path') board[i].converted = true
-  return { geometry, board, unclear, isCovered: hidden.length > 0, hand, inventory }
+  return { geometry, board, unclear, isCovered: hidden.length > 0, hand, inventory, slots: readSlots(image, geometry, board) }
 }
 
 function previousState(saved) {
@@ -86,8 +132,10 @@ function describe(before, after) {
   const changes = []
   const now = reachable(after)
   if (now.has(atziriDoor) && !seen.has(atziriDoor)) changes.push('Atziri erreichbar')
-  const boss = after.findIndex((c) => c?.id === 'architect')
-  if (now.has(boss) && !seen.has(boss)) changes.push('Architect erreichbar')
+  for (const [id, name] of [['architect', 'Architect'], ['access', 'Royal Access']]) {
+    const i = after.findIndex((c) => c?.id === id)
+    if (now.has(i) && !seen.has(i)) changes.push(name + ' erreichbar')
+  }
   const names = new Set()
   after.forEach((c, i) => {
     if (!c || c.id === 'path' || (c.t === before[i]?.t && c.id === before[i]?.id)) return
@@ -102,7 +150,8 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
   const medals = capture.inventory?.items ?? []
   const medalAreas = (capture.inventory?.positions ?? []).map((area) => ({ ...area, isMedallion: true }))
   // Nur was erkannt ist, der Rest bekommt ein Fragezeichen
-  const usable = cards.flatMap((card, n) => (card && card.id !== 'sacrificial' ? [n] : []))
+  const rewards = cards.flatMap((card, n) => (restricted.includes(card?.id) ? [n] : []))
+  const usable = cards.flatMap((card, n) => (card && card.id !== 'sacrificial' && !rewards.includes(n) ? [n] : []))
   const held = medals.flatMap((item, n) => (item ? [n] : []))
 
   const board = { ...capture.board }
@@ -142,13 +191,17 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
       ...medalAreas.filter((_, n) => !medals[n]),
     ],
     isCovered: capture.isCovered,
-    hasCards: usable.length > 0,
+    hasCards: usable.length + rewards.length > 0,
+    needsSlots: false,
+    hasRewards: rewards.length > 0,
     isRoyalAtRisk: false,
     missing: [],
     saved: JSON.stringify({ ...state, hand: [], inventory: [], encounter: null }),
   }
   // Ein Plan mit einem unbekannten Feld wäre falsch
   if (capture.isCovered || unclear.some((i) => !Object.hasOwn(capture.board, i) && !state.board[i])) return answer
+
+  if (rewards.length) return { ...answer, ...planRewards(state, rewards.map((n) => ({ id: cards[n].id, area: cardAreas[n] }))) }
 
   const result = planTurn(state)
   const { cap } = atlasRules(state)
@@ -158,7 +211,7 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
     const next = place(current, i, card, cap)
     const step = {
       tile: i,
-      name: rooms[card.id].name,
+      name: nameOf(card.id),
       from: card.source ? medalAreas[held[card.source - 1]] : cardAreas[usable[index]],
       effect: describe(current, next),
     }
@@ -181,6 +234,19 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
     isRoyalAtRisk: royalAtRisk(result.board),
     missing: target ? roomsIn(target).filter((i) => !isMatch(target[i], result.board[i])) : [],
   }
+}
+
+function planRewards(state, rewards) {
+  if (!capture.slots.length) return { needsSlots: true }
+  const encounter = { ...newEncounter('console', true), cards: rewards.map(({ id }) => ({ id })), tiles: capture.slots }
+  const { board, moves } = planEncounter({ ...state, encounter })
+  const current = state.board.slice()
+  const steps = moves.map(({ index, i, card }) => {
+    const before = current.slice()
+    current[i] = card
+    return { tile: i, name: nameOf(card.id), from: rewards[index].area, effect: describe(before, current) }
+  })
+  return { steps, isRoyalAtRisk: royalAtRisk(board) }
 }
 
 const actions = {
@@ -209,4 +275,4 @@ app?.addEventListener('message', async ({ data }) => {
   }
 })
 const names = Object.entries(rooms).filter(([id]) => id !== 'sacrificial' && !biomes.includes(id))
-app?.postMessage({ id: 0, answer: names.map(([id, { name }]) => ({ id, name })) })
+app?.postMessage({ id: 0, answer: names.map(([id]) => ({ id, name: nameOf(id) })) })
