@@ -49,12 +49,12 @@ internal sealed class TrayApplication : IDisposable
         _hotkeys = [_exchangeRates.Hotkey, _affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
         _start = new StartOverlay(settings, FindMainKeys, () => _hotkeys.Where(hotkey => hotkey.IsTaken).Select(hotkey => hotkey.Combo).ToList());
 
-        _exchangeRates.SettingsRequested += OpenSettings;
-        _affixes.SettingsRequested += OpenSettings;
+        _exchangeRates.SettingsRequested += ShowSettings;
+        _affixes.SettingsRequested += ShowSettings;
         _menu.Items.Add(_exchangeRates.MenuItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateUpdateItem());
-        _menu.Items.Add("Einstellungen", null, (_, _) => OpenSettings());
+        _menu.Items.Add("Einstellungen", null, (_, _) => ShowSettings());
         _menu.Items.Add("Beenden", null, (_, _) => exit());
 
         _icon = new NotifyIcon
@@ -67,14 +67,15 @@ internal sealed class TrayApplication : IDisposable
         _icon.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
-                OpenSettings();
+                ShowSettings();
         };
 
         SetInGame(GameWindow.FindActive() is not null);
         _foreground.Checked += window =>
         {
-            // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat ruhen die Tasten, die Fenster bleiben.
-            if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window))
+            // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat und in den Einstellungen ruhen die Tasten, die Fenster bleiben.
+            if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window)
+                || _settingsWindow?.IsOverGame(window) == true)
                 SetInGame(false, keepWindows: true);
             else if (!_genesis.IsWindow(window))
                 SetInGame(GameWindow.IsGame(window));
@@ -100,6 +101,7 @@ internal sealed class TrayApplication : IDisposable
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
         _start.SetInGame(isInGame);
+        _settingsWindow?.SetInGame(isInGame);
     }
 
     private IEnumerable<IKeySetting> FindMainKeys()
@@ -140,15 +142,7 @@ internal sealed class TrayApplication : IDisposable
         await (installed is null ? overlay.SearchAsync() : overlay.ShowInstalledAsync(installed));
     }
 
-    // Nach einem Start darf sich die App nicht immer selbst aktivieren und läge sonst hinter anderen Fenstern
     public void ShowSettings()
-    {
-        OpenSettings();
-        _settingsWindow!.Topmost = true;
-        _settingsWindow.Topmost = false;
-    }
-
-    private void OpenSettings()
     {
         if (_settingsWindow is null)
         {
@@ -156,9 +150,8 @@ internal sealed class TrayApplication : IDisposable
                 _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff,
                 _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _start.OnOff, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-            _settingsWindow.Show();
         }
-        _settingsWindow.Activate();
+        _settingsWindow.Open();
     }
 
     private static Icon LoadIcon()

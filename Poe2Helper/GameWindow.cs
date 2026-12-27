@@ -30,6 +30,9 @@ internal static class GameWindow
             : null;
     }
 
+    // Holt das Spiel nach vorne
+    public static void Activate() => SetForegroundWindow(FindWindow(ClassName, Title));
+
     // Prozess des Spiels im Vordergrund, nach jedem Spielstart ein anderer
     public static uint? FindProcess()
     {
@@ -75,6 +78,9 @@ internal static class GameWindow
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string type, string title);

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,8 +15,6 @@ namespace Poe2Helper;
 
 internal sealed partial class SettingsWindow : Window
 {
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-
     private static readonly Duration ProgressStep = TimeSpan.FromMilliseconds(150);
 
     private sealed record ModelOption(string Name, string? Value);
@@ -32,6 +29,7 @@ internal sealed partial class SettingsWindow : Window
     private readonly HotkeyRow _checkRow;
     private HotkeyRow? _recording;
     private bool _isShowingLeagues;
+    private bool _isOverGame;
     private ClaudeState? _claude;
     private bool _isCheckingClaude;
 
@@ -45,17 +43,17 @@ internal sealed partial class SettingsWindow : Window
         _buffs = buffs;
         _updates = updates;
         var hotkeyRows = hotkeys.Select(hotkey => new HotkeyRow(hotkey)).ToList();
-        var buffRow = new HotkeyRow(buffs.Key);
+        var buffRow = new HotkeyRow(buffs.Key) { IsSub = true };
         var rateRow = new HotkeyRow(rateKey, "Öffnen");
-        _checkRow = new HotkeyRow(checkKey);
+        _checkRow = new HotkeyRow(checkKey) { HasSwitchGap = true };
         _keys = [rateRow, _checkRow, .. hotkeyRows, buffRow];
         RateKey.Content = rateRow;
         CheckKeyRow.Content = _checkRow;
         Switches.ItemsSource = new[]
         {
-            new SwitchRow("Preise", itemCheck),
-            new SwitchRow("Well of Souls", well),
-            new SwitchRow("Expedition", expedition),
+            new SwitchRow("Preise", itemCheck, IsSub: true),
+            new SwitchRow("Well of Souls", well, IsSub: true),
+            new SwitchRow("Expedition", expedition, IsSub: true),
         };
         Hotkeys.ItemsSource = hotkeyRows;
         BuffKey.Content = buffRow;
@@ -73,7 +71,53 @@ internal sealed partial class SettingsWindow : Window
         ShowClaude();
         // Nach der Anmeldung im eigenen Fenster kommt man hierher zurück
         Activated += (_, _) => CheckClaude();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+                CheckClaude();
+        };
         Loaded += (_, _) => KeepOnScreen();
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.Close, (_, _) => Close()));
+    }
+
+    // Läuft das Spiel, liegt das Fenster darüber, sonst mitten auf dem Bildschirm
+    public void Open()
+    {
+        var game = GameWindow.Find();
+        if (!IsVisible || _isOverGame != game is not null)
+            CenterOver(game ?? System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea);
+        _isOverGame = game is not null;
+        Show();
+        // Nach einem Start darf sich die App nicht immer selbst aktivieren und läge sonst hinter anderen Fenstern
+        Topmost = true;
+        Topmost = _isOverGame;
+        Activate();
+    }
+
+    public bool IsOverGame(IntPtr window) => _isOverGame && window == new WindowInteropHelper(this).Handle;
+
+    // Über dem Spiel verschwindet das Fenster, solange ein anderes Programm vorne ist
+    public void SetInGame(bool isInGame)
+    {
+        if (!_isOverGame)
+            return;
+        if (isInGame)
+            Show();
+        else
+            Hide();
+    }
+
+    private void CenterOver(System.Drawing.Rectangle area)
+    {
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        // Erst auf den Bildschirm setzen, damit dessen Skalierung gilt
+        WindowPosition.Move(handle, area.Left, area.Top);
+        LimitHeight();
+        var dpi = VisualTreeHelper.GetDpi(this);
+        WindowPosition.Move(
+            handle,
+            area.Left + (int)((area.Width - Width * dpi.DpiScaleX) / 2),
+            area.Top + (int)((area.Height - Math.Min(Height, MaxHeight) * dpi.DpiScaleY) / 2));
     }
 
     private void ShowClaude()
@@ -175,12 +219,10 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    public void ShowMessage(string message) => VersionText.Text = message;
-
     private async void OnUpdateClick(object sender, RoutedEventArgs e)
     {
         if (await _updates.RunAsync() is { } message)
-            ShowMessage(message);
+            VersionText.Text = message;
     }
 
     private void OnAutostartClick(object sender, RoutedEventArgs e) => Autostart.IsEnabled = AutostartChoice.IsChecked == true;
@@ -266,6 +308,14 @@ internal sealed partial class SettingsWindow : Window
         base.OnPreviewMouseDown(e);
     }
 
+    // Ohne Rahmen von Windows lässt sich das Fenster an jeder freien Stelle ziehen
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (!e.Handled && e.ButtonState == MouseButtonState.Pressed)
+            DragMove();
+    }
+
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
@@ -275,10 +325,11 @@ internal sealed partial class SettingsWindow : Window
     // Ein geschlossenes Auswahlfeld würde beim Scrollen seine Auswahl wechseln
     private void OnChoiceWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Scroller.ScrollableHeight == 0 || ((ComboBox)sender).IsDropDownOpen)
+        var choice = (ComboBox)sender;
+        if (choice.IsDropDownOpen)
             return;
         e.Handled = true;
-        Scroller.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent });
+        ((UIElement)choice.Parent).RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = MouseWheelEvent });
     }
 
     // Platz auf dem Bildschirm des Fensters, in der Einheit von Top und Height
@@ -303,15 +354,6 @@ internal sealed partial class SettingsWindow : Window
         LimitHeight();
     }
 
-    // Zeilen kommen auch später dazu, etwa die von Claude
-    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
-    {
-        base.OnRenderSizeChanged(sizeInfo);
-        // Vorher zentriert WPF das Fenster noch
-        if (IsLoaded)
-            KeepOnScreen();
-    }
-
     private void KeepOnScreen()
     {
         var area = WorkArea();
@@ -321,9 +363,14 @@ internal sealed partial class SettingsWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        var isDark = 1;
-        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref isDark, sizeof(int));
         LimitHeight();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_isOverGame && IsActive)
+            GameWindow.Activate();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -333,13 +380,10 @@ internal sealed partial class SettingsWindow : Window
         _buffs.SetMoving(false);
         base.OnClosed(e);
     }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }
 
-// Ein Helfer an der Taste zum Prüfen
-internal sealed record SwitchRow(string Name, OnOffSetting Setting)
+// IsSub: gehört zur Zeile darüber
+internal sealed record SwitchRow(string Name, OnOffSetting Setting, bool IsSub = false)
 {
     public bool IsOn
     {
@@ -360,7 +404,11 @@ internal sealed class HotkeyRow(IKeySetting setting, string? title = null) : INo
     public string Text => _isRecording ? "Tasten drücken" : setting.Combo.ToString();
     public string Label => $"{Name}: {Text}";
     public string Problem { get; private set; } = "";
-    public Visibility SwitchVisibility => setting.OnOff is null ? Visibility.Collapsed : Visibility.Visible;
+    public bool IsSub { get; init; }
+    // Ohne Schalter, aber bündig mit den Tasten darunter
+    public bool HasSwitchGap { get; init; }
+    public Visibility SwitchVisibility =>
+        setting.OnOff is not null ? Visibility.Visible : HasSwitchGap ? Visibility.Hidden : Visibility.Collapsed;
 
     public bool IsOn
     {
