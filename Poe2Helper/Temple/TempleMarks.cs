@@ -117,15 +117,26 @@ internal sealed class TempleMarks : SideWindow
         private static readonly Typeface TextFace = new("Segoe UI");
         private static readonly Typeface NameFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
-        // Farben aus dem Spiel: mögliche Felder sind grün, ausgewählte Karten und Medaillons gold
-        private readonly Brush _tile = Freeze(Color.FromRgb(0xA4, 0xD0, 0x3C));
-        private readonly Brush _tileFill = Freeze(Color.FromArgb(0x48, 0x60, 0x8D, 0x0C));
-        private readonly Brush _card = Freeze(Color.FromRgb(0xEC, 0xD4, 0x6D));
+        // Eine Farbe je Schritt, Karte und Feld gleich. Das Grün ist das der möglichen Felder im Spiel.
+        private static readonly StepColor[] StepColors =
+        [
+            new(0xA4, 0xD0, 0x3C), new(0x4F, 0xB3, 0xF0), new(0xF0, 0x8A, 0x3C), new(0xB4, 0x8A, 0xF0),
+            new(0xF0, 0x6F, 0xA8), new(0x3F, 0xD0, 0xB5), new(0xEE, 0xEB, 0xE4), new(0xE8, 0x5D, 0x55),
+        ];
+
+        // Dunkles Gold der Karten im Spiel
+        private readonly Brush _medallion = Freeze(Color.FromRgb(0xAF, 0x96, 0x3D));
         private readonly Brush _unclear = Find("ErrorBrush");
         private readonly Brush _text = Find("TextBrush");
         private readonly Brush _muted = Find("MutedBrush");
         private readonly Brush _background = Find("BackgroundBrush");
         private readonly Brush _line = Find("LineBrush");
+
+        private sealed class StepColor(byte red, byte green, byte blue)
+        {
+            public Brush Line { get; } = Freeze(Color.FromRgb(red, green, blue));
+            public Brush Fill { get; } = Freeze(Color.FromArgb(0x38, red, green, blue));
+        }
 
         private TemplePlan _plan = new();
         private IReadOnlySet<int> _done = new HashSet<int>();
@@ -191,34 +202,36 @@ internal sealed class TempleMarks : SideWindow
             foreach (var tile in _plan.Missing)
                 DrawTile(context, tile, null, new Pen(_muted, 2) { DashStyle = DashStyles.Dot });
             foreach (var medallion in _plan.Medallions)
-                DrawTile(context, medallion.Tile, null, new Pen(_card, 3));
-            foreach (var step in _plan.Steps)
+                DrawTile(context, medallion.Tile, null, new Pen(_medallion, 3));
+            for (var i = 0; i < _plan.Steps.Count; i++)
             {
-                var isDone = _done.Contains(step.Tile);
-                DrawTile(context, step.Tile, isDone ? null : _tileFill, new Pen(_tile, isDone ? 1.5 : 4));
+                var tile = _plan.Steps[i].Tile;
+                var isDone = _done.Contains(tile);
+                DrawTile(context, tile, isDone ? null : ColorOf(i).Fill, new Pen(ColorOf(i).Line, isDone ? 1.5 : 4));
             }
 
             foreach (var medallion in _plan.Medallions)
             {
                 var sign = Signs.GetValueOrDefault(medallion.Kind, Again);
                 var center = CenterOf(medallion.Tile);
-                DrawBadge(context, new Point(center.X + Grid.Dx * 0.5, center.Y - Grid.Dy * 0.5), sign, SignFace, _card);
-                DrawFrom(context, medallion.From, sign, SignFace, _card);
+                DrawBadge(context, new Point(center.X + Grid.Dx * 0.5, center.Y - Grid.Dy * 0.5), sign, SignFace, _medallion);
+                DrawFrom(context, medallion.From, sign, SignFace, _medallion);
             }
-            DrawFrom(context, _plan.Reroll, Again, SignFace, _card);
+            DrawFrom(context, _plan.Reroll, Again, SignFace, _medallion);
 
             for (var i = 0; i < _plan.Steps.Count; i++)
             {
                 var step = _plan.Steps[i];
+                var color = ColorOf(i).Line;
                 var center = CenterOf(step.Tile);
                 var top = new Point(center.X, center.Y - Grid.Dy * 0.62);
                 if (_done.Contains(step.Tile))
                 {
-                    DrawBadge(context, top, Check, SignFace, _tile);
+                    DrawBadge(context, top, Check, SignFace, color);
                     continue;
                 }
-                DrawBadge(context, top, $"{i + 1}", NumberFace, _tile);
-                DrawFrom(context, step.From, $"{i + 1}", NumberFace, _card);
+                DrawBadge(context, top, $"{i + 1}", NumberFace, color);
+                DrawFrom(context, step.From, $"{i + 1}", NumberFace, color);
             }
 
             foreach (var tile in _plan.Unclear)
@@ -233,6 +246,8 @@ internal sealed class TempleMarks : SideWindow
                 DrawLabel(context, hovered);
             context.Pop();
         }
+
+        private static StepColor ColorOf(int step) => StepColors[step % StepColors.Length];
 
         private static StreamGeometry CreateDiamond(Point center, double width, double height)
         {
