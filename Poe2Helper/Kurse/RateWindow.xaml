@@ -5,7 +5,7 @@
         xmlns:local="clr-namespace:Poe2Helper.Kurse"
         Title="Kurse" Width="720" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
-        ShowInTaskbar="False" Topmost="True" UseLayoutRounding="True"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True" UseLayoutRounding="True"
         FontFamily="{StaticResource TextFont}" FontSize="18" Foreground="{StaticResource TextBrush}">
     <Window.Resources>
         <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
