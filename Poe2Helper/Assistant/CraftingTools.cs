@@ -33,6 +33,7 @@ internal sealed class CraftingTools(CraftingData data)
     [Description("""
         The Normal, Magic or Rare item the player last checked in the game, with its mods and tiers, free slots,
         the player's goal mods (starred in the app), mods the player gives up (isUnwanted) and every orb, omen and essence that works on it.
+        Alloys work like Perfect Essences, they are listed as essences of the orb Essence.
         Call this first.
         """)]
     public string CurrentItem()
@@ -79,7 +80,7 @@ internal sealed class CraftingTools(CraftingData data)
         chanceAfterHit: goalChance of the same orb used once more, after the first one brought a goal mod.
         keepLoss: chance to lose a mod that should stay, these are all that are not isUnwanted.
         With unwanted mods only those are marked for Forgemark and Bloodvial. Omens that change nothing here are left out.
-        essenceGoals: essences for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known, Prefix and Suffix omens can be missing there although they rule out the other side. removals: orbs that only remove, keepLoss as above.
+        essenceGoals: essences and Alloys for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known, Prefix and Suffix omens can be missing there although they rule out the other side. removals: orbs that only remove, keepLoss as above.
         """)]
     public string CompareOrbs(
         [Description("Wanted mods, names as in mod_pool. Default: the player's goal mods")] string[]? goals = null,
@@ -184,7 +185,7 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Strength label, e.g. Greater or Perfect. Default: the first")] string? strength = null,
         [Description("Omen label, e.g. Prefix, Suffix or Whittling")] string? omen = null,
         [Description("Abyssal Lord for bones: Amanamu, Kurgal or Ulaman")] string? lord = null,
-        [Description("Essence name for the Essence orb")] string? essence = null,
+        [Description("Essence or Alloy name for the Essence orb")] string? essence = null,
         [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null,
         [Description(RemovedHelp)] string[]? removed = null,
         [Description(AddedHelp)] string[]? added = null,

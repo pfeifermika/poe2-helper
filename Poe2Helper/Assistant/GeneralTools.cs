@@ -160,7 +160,7 @@ internal sealed class GeneralTools(CraftingData data)
     [McpServerTool(Name = "find_mods", ReadOnly = true)]
     [Description("""
         Finds a mod on all item bases: which item classes can have it, its best tier and the item level for it.
-        source: null for normal mods, otherwise an essence, Bone (desecrated) or Blood (Bloodvial).
+        source: null for normal mods, otherwise an essence, an Alloy, Bone (desecrated) or Blood (Bloodvial).
         For all tiers and weights of one base use mod_pool with baseItem.
         """)]
     public string FindMods(

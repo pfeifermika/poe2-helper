@@ -5,7 +5,7 @@ internal sealed record PoolTier(int Tier, int Level, double? Weight, string Text
 
 internal sealed record PoolMod(string Kind, string[] Groups, string Name, List<PoolTier> Tiers);
 
-// Mods, die kein Orb bringt. Source ist der Name der Essenz, "Bone", "Blood" (Bloodvial) oder "Other".
+// Mods, die kein Orb bringt. Source ist der Name der Essenz oder des Alloys, "Bone", "Blood" (Bloodvial) oder "Other".
 // Lord: Amanamu, Kurgal oder Ulaman, wenn der Mod von einem Abyssal Lord kommt.
 // IsChoice: Es kommt nur einer der genannten Mods, jeder hat seine eigene Gruppe.
 internal sealed record SpecialMod(
@@ -16,7 +16,8 @@ internal sealed record SpecialMod(
     public const string BloodSource = "Blood";
     public const string BreachSource = "Essence of the Breach";
 
-    public bool IsEssence => Source.Contains("Essence", StringComparison.Ordinal);
+    // Alloys wirken wie Perfect Essences
+    public bool IsEssence => Source.Contains("Essence", StringComparison.Ordinal) || Source.EndsWith(" Alloy", StringComparison.Ordinal);
 }
 
 internal sealed record AffixPool(string Class, List<PoolMod> Mods, List<SpecialMod> Specials);
