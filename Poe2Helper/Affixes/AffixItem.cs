@@ -11,23 +11,33 @@ internal static class AffixKind
     public static readonly IReadOnlyList<string> All = [Prefix, Suffix];
 }
 
+// Seite und Name eines Mods. So stehen gewünschte Mods, Kreuze und Favoriten in den gespeicherten Dateien.
+internal static class ModKey
+{
+    public static string Of(string kind, string name) => $"{kind} {name}";
+
+    public static string NameOf(string key) => key[(key.IndexOf(' ') + 1)..];
+}
+
+// Woran die App einen Mod auf dem Item wiedererkennt
+internal sealed record AffixIdentity(string Kind, string Name, int? Tier);
+
 // Level und Groups fehlen, wenn der Mod noch verborgen oder unbekannt ist
 internal sealed record ItemAffix(
     string Kind, string Name, string Text, int? Tier, int? Level, IReadOnlyList<string> Groups, bool IsFractured,
     string? Source = null)
 {
-    public (string, string, int?) Identity => (Kind, Name, Tier);
+    public AffixIdentity Identity => new(Kind, Name, Tier);
 
-    public string Key => $"{Kind} {Name}";
+    public string Key => ModKey.Of(Kind, Name);
 
     public bool IsBlood => Source == SpecialMod.BloodSource;
 }
 
-// Ein kopiertes Item mit seinen Affixen.
-// Ein normales zählt als Magic ohne Mods, denn dazu macht es der erste Orb.
+// Ein kopiertes Item mit seinen Affixen
 internal sealed partial record AffixItem(
-    string Name, string Base, bool IsMagic, int Level, string? Lock, AffixPool Pool,
-    IReadOnlyList<ItemAffix> Affixes, IReadOnlyDictionary<string, int> ExtraSlots, bool IsNormal = false)
+    string Name, string Base, ItemRarity Rarity, int Level, string? Lock, AffixPool Pool,
+    IReadOnlyList<ItemAffix> Affixes, IReadOnlyDictionary<string, int> ExtraSlots)
 {
     private const int JewelSlots = 2;
     private const int RareSlots = 3;
@@ -35,6 +45,11 @@ internal sealed partial record AffixItem(
     // Einzelne Wörter wie "an additional" weichen vom Text in den Daten ab
     private const int MaxTextErrors = 3;
     private const int MinTolerantLength = 20;
+
+    public bool IsNormal => Rarity == ItemRarity.Normal;
+
+    // Ein normales zählt als Magic ohne Mods, denn dazu macht es der erste Orb
+    public bool IsMagic => IsNormal || Rarity == ItemRarity.Magic;
 
     // Zu welchem Item ein Gespräch gehört
     public string TalkKey => $"{Name}|{Base}|{Level}";
@@ -53,7 +68,7 @@ internal sealed partial record AffixItem(
 
     public static AffixItem? Parse(string text, AffixCatalog catalog)
     {
-        if (Item.Parse(text) is not { Rarity: "Rare" or "Magic" or "Normal", Identified: true } item
+        if (Item.Parse(text) is not { Rarity: ItemRarity.Rare or ItemRarity.Magic or ItemRarity.Normal, Identified: true } item
             || LevelPattern().Match(text) is not { Success: true } level)
             return null;
 
@@ -70,8 +85,7 @@ internal sealed partial record AffixItem(
             : lines.Contains("Mirrored") ? "Gespiegelt. Orbs gehen nicht mehr."
             : null;
         return new AffixItem(
-            item.Name, name, item.Rarity != "Rare", int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots,
-            item.Rarity == "Normal");
+            item.Name, name, item.Rarity, int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots);
     }
 
     // Bei Magics steht die Basis mitten im Namen: "Serene Sapphire Ring of Bliss"

@@ -242,10 +242,10 @@ internal sealed partial class AffixPage : OverlayPage
 
     private static bool IsUsable(AffixItem item, CraftingOrb orb) => orb.Effect switch
     {
-        OrbEffect.Essence => CraftingOrbs.EssencesFor(item).Any(essence => AffixOdds.Calculate(item, orb, 0, null, essence).Problem is null),
+        OrbEffect.Essence => CraftingOrbs.EssencesFor(item).Any(essence => AffixOdds.Calculate(item, new OrbChoice(orb, Essence: essence)).Problem is null),
         OrbEffect.Reforge or OrbEffect.Bloodmark => item.Affixes.Any(affix =>
-            CraftingOrbs.CanMark(orb, affix) && AffixOdds.Calculate(item, orb, 0, null, null, null, affix).Problem is null),
-        _ => AffixOdds.Calculate(item, orb, 0, null, null).Problem is null,
+            CraftingOrbs.CanMark(orb, affix) && AffixOdds.Calculate(item, new OrbChoice(orb, Marked: affix)).Problem is null),
+        _ => AffixOdds.Calculate(item, new OrbChoice(orb)).Problem is null,
     };
 
     private void Refresh()
@@ -267,14 +267,15 @@ internal sealed partial class AffixPage : OverlayPage
         var omen = current?.Omens.FirstOrDefault(option => option.Label == _tab.Omen);
         var lord = current?.Lords?.FirstOrDefault(option => option.Label == _tab.Lord);
         var essences = CraftingOrbs.EssencesFor(item)
-            .Where(essence => current is not { Effect: OrbEffect.Essence } || AffixOdds.Calculate(item, current, 0, omen, essence).Problem is null)
+            .Where(essence => current is not { Effect: OrbEffect.Essence }
+                || AffixOdds.Calculate(item, new OrbChoice(current, Omen: omen, Essence: essence)).Problem is null)
             .OrderByDescending(IsWanted)
             .ToList();
         _tab.Essence = essences.FirstOrDefault(mod => mod.Source == _tab.Essence?.Source && mod.Text == _tab.Essence?.Text) ?? essences.FirstOrDefault();
         var markable = current is null ? [] : item.Affixes.Where(affix => CraftingOrbs.CanMark(current, affix)).ToList();
         var marked = markable.FirstOrDefault(affix => affix.Identity == _tab.Marked) ?? markable.FirstOrDefault(IsUnwanted);
-        var outcome = current is not null ? AffixOdds.Calculate(item, current, strength?.MinLevel ?? 0, omen, _tab.Essence, lord?.Label, marked)
-            : new Outcome(item.Lock, [], new Dictionary<ItemAffix, double>());
+        var choice = current is null ? null : new OrbChoice(current, strength, omen, lord, _tab.Essence, marked);
+        var outcome = choice is null ? new Outcome(item.Lock, [], new Dictionary<ItemAffix, double>()) : AffixOdds.Calculate(item, choice);
 
         var missing = _tab.Missing;
         ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, markable, marked, missing);
@@ -282,7 +283,7 @@ internal sealed partial class AffixPage : OverlayPage
         Rows.Children.Clear();
         if (item.Lock is null)
         {
-            ShowChoices(item, orbs, current, strength, omen, lord);
+            ShowChoices(item, orbs, choice);
             if (_tab.Picking is { } kind)
                 outcome = outcome with { Problem = ShowPicker(item, kind, missing) };
             else if (current is null)
@@ -431,7 +432,7 @@ internal sealed partial class AffixPage : OverlayPage
         return Math.Max(1, (int)Math.Ceiling(count / (double)Math.Max(1, rows)));
     }
 
-    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, CraftingOrb? current, OrbStrength? strength, OrbOmen? omen, OrbOmen? lord)
+    private void ShowChoices(AffixItem item, IReadOnlyList<CraftingOrb> orbs, OrbChoice? choice)
     {
         OrbRow.Children.Clear();
         var target = new Path
@@ -443,19 +444,22 @@ internal sealed partial class AffixPage : OverlayPage
         foreach (var orb in orbs)
         {
             var isUsable = IsUsable(item, orb);
-            var icon = CreateIcon(orb == current && strength is not null ? strength.Item : orb.Strengths.FirstOrDefault()?.Item ?? _tab.Essence?.Source, 42);
+            var shown = orb == choice?.Orb ? choice.Strength : orb.Strengths.FirstOrDefault();
+            var icon = CreateIcon(shown?.Item ?? _tab.Essence?.Source, 42);
             icon.Opacity = isUsable ? 1 : 0.4;
             AddOrb(orb.Label, icon, isUsable);
         }
         OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
         PickArea.Visibility = VisibleWhen(_tab.Picking is not null);
         PickKind.Text = _tab.Picking;
-        OrbOptions.Visibility = VisibleWhen(current is not null);
+        OrbOptions.Visibility = VisibleWhen(choice is not null);
         Omens.Children.Clear();
-        if (current is null)
+        if (choice is null)
             return;
 
-        var used = strength?.Item ?? _tab.Essence?.Source ?? "";
+        var (current, strength, omen, lord, essence, _) = choice;
+        // Leer, wenn keine Essenz passt
+        var used = strength?.Item ?? essence?.Source ?? "";
         Strengths.Children.Clear();
         Strengths.Children.Add(current.Strengths.Count > 1
             ? CreateSegment(current.Strengths.Select((option, i) =>
@@ -478,8 +482,7 @@ internal sealed partial class AffixPage : OverlayPage
         }
 
         Cost.Children.Clear();
-        string[] all = [used, .. new[] { omen?.Item, lord?.Item }.OfType<string>()];
-        Cost.Children.Add(CreatePrice(_prices.FindTotals([all])[0], 24, 30));
+        Cost.Children.Add(CreatePrice(used.Length > 0 ? _prices.FindTotals([choice.Items])[0] : null, 24, 30));
     }
 
     private void AddOrb(string name, FrameworkElement icon, bool isUsable)
@@ -551,13 +554,13 @@ internal sealed partial class AffixPage : OverlayPage
 
     private void AddOutOfReach(AffixItem item, string key)
     {
-        var name = key[(key.IndexOf(' ') + 1)..];
+        var name = ModKey.NameOf(key);
         var remove = new ToggleButton { Style = (Style)FindResource("UnwantedButton") };
         AutomationProperties.SetName(remove, $"{name} entfernen");
         remove.Click += (_, _) => RemoveWanted(key);
 
         var row = new DockPanel { MinHeight = 46, Margin = new Thickness(8, 0, 8, 0) };
-        row.Children.Add(CreateIcons(item.Pool.Specials.Where(mod => mod.IsEssence && !mod.OnRare && $"{mod.Kind} {mod.Name}" == key)
+        row.Children.Add(CreateIcons(item.Pool.Specials.Where(mod => mod.IsEssence && !mod.OnRare && mod.Key == key)
             .Select(mod => mod.Source).Where(source => source.StartsWith("Greater ", StringComparison.Ordinal)).Take(1)));
         AddRight(row, remove, 28);
         row.Children.Add(CreateText(name, 17));

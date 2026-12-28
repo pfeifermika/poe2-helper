@@ -10,7 +10,7 @@ internal sealed record WantedMod(
     public const int AnyTier = int.MaxValue;
     private const int DefaultTiers = 3;
 
-    public string Key => $"{Kind} {Name}";
+    public string Key => ModKey.Of(Kind, Name);
 
     public int DefaultTier => IsRollable ? Tiers[Math.Min(DefaultTiers, Tiers.Count) - 1].Tier : AnyTier;
 
@@ -31,13 +31,13 @@ internal sealed record WantedMod(
             .Concat(item.Pool.Specials
                 .Where(mod => mod.Source is SpecialMod.BoneSource or SpecialMod.BloodSource && mod.Level <= item.Level)
                 .Select(mod => (Mod: mod, Item: mod.Source == SpecialMod.BoneSource ? bone : vial)))
-            .ToLookup(entry => $"{entry.Mod.Kind} {entry.Mod.Name}");
+            .ToLookup(entry => entry.Mod.Key);
 
         var rollable = item.Pool.Mods
             .Select(mod => (Mod: mod, Tiers: mod.Tiers.Where(tier => tier.Level <= item.Level).OrderBy(tier => tier.Tier).ToList()))
             .Where(entry => entry.Tiers.Count > 0)
             .Select(entry => new WantedMod(entry.Mod.Kind, entry.Mod.Name, entry.Mod.Groups, entry.Tiers,
-                specials[$"{entry.Mod.Kind} {entry.Mod.Name}"].Select(special => special.Item).Distinct().ToList(), true, false, false))
+                specials[entry.Mod.Key].Select(special => special.Item).Distinct().ToList(), true, false, false))
             .ToList();
         var known = rollable.Select(mod => mod.Key).ToHashSet();
         var others = specials.Where(group => !known.Contains(group.Key)).Select(group =>

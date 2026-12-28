@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol.Server;
 using Poe2Helper.Affixes;
+using Poe2Helper.ItemCheck;
 
 namespace Poe2Helper.Assistant;
 
@@ -50,7 +51,7 @@ internal sealed class CraftingTools(CraftingData data)
             item.Name,
             item.Base,
             itemClass = item.Pool.Class,
-            rarity = item.IsNormal ? "Normal" : item.IsMagic ? "Magic" : "Rare",
+            rarity = item.Rarity.ToString(),
             itemLevel = item.Level,
             locked = item.Lock,
             prefixes = AffixesOf(item, AffixKind.Prefix, goal, unwanted),
@@ -102,10 +103,10 @@ internal sealed class CraftingTools(CraftingData data)
             return reason;
 
         var goal = goals is { Length: > 0 } ? KeysOf(item).Where(key => goals.Any(name => OrbComparison.Matches(key.Kind, key.Name, name)))
-            .ToDictionary(key => $"{key.Kind} {key.Name}", _ => WantedMod.AnyTier) : GoalOf(item, baseItem);
+            .ToDictionary(key => ModKey.Of(key.Kind, key.Name), _ => WantedMod.AnyTier) : GoalOf(item, baseItem);
         var present = item.Affixes.Select(affix => affix.Key).ToHashSet();
         if (goal.Count == 0)
-            return $"Keine Ziel-Mods. Übergib goals: {string.Join(", ", item.Pool.Mods.Select(mod => $"{mod.Kind} {mod.Name}").Where(key => !present.Contains(key)).Distinct())}";
+            return $"Keine Ziel-Mods. Übergib goals: {string.Join(", ", item.Pool.Mods.Select(mod => mod.Key).Where(key => !present.Contains(key)).Distinct())}";
         var missing = goal.Where(entry => !item.Affixes.Any(affix => IsMet(affix, entry.Key, entry.Value))).ToDictionary();
 
         var costs = new Dictionary<string, double?>();
@@ -157,8 +158,8 @@ internal sealed class CraftingTools(CraftingData data)
             suffixes = AffixesOf(item, AffixKind.Suffix, goal, unwanted),
             freeSlots = AffixKind.All.ToDictionary(kind => kind, kind => FreeSlots(item, kind)),
             missingGoals = DescribeGoals(missing),
-            essenceGoals = CraftingOrbs.EssencesFor(item).Where(essence => missing.ContainsKey($"{essence.Kind} {essence.Name}")
-                && !item.Pool.Mods.Any(mod => mod.Kind == essence.Kind && mod.Name == essence.Name)).Select(essence => essence.Source),
+            essenceGoals = CraftingOrbs.EssencesFor(item).Where(essence => missing.ContainsKey(essence.Key)
+                && !item.Pool.Mods.Any(mod => mod.Key == essence.Key)).Select(essence => essence.Source),
             // Je Orb das günstigste und das sicherste zuerst, damit die Kürzung beide lässt
             options = rows.Where(row => row.Chance > 0).OrderBy(row => row.PerHit ?? double.MaxValue)
                 .GroupBy(row => row.Choice.Orb.Label)
@@ -215,19 +216,19 @@ internal sealed class CraftingTools(CraftingData data)
             || essence is not null && essenceChoice is null || markedMod is not null && marked is null)
             return "Eine der Angaben passt nicht zu current_item.";
 
-        var outcome = AffixOdds.Calculate(item, chosen, power?.MinLevel ?? 0, omenChoice, essenceChoice, lordChoice?.Label, marked);
+        var choice = new OrbChoice(chosen, power, omenChoice, lordChoice, essenceChoice, marked);
+        var outcome = AffixOdds.Calculate(item, choice);
         if (outcome.Problem is { } problem)
             return problem;
 
         var goal = GoalOf(item, baseItem);
         var mods = chosen.Effect == OrbEffect.Essence ? [OrbComparison.Certain(essenceChoice!)] : outcome.Mods.OrderByDescending(mod => mod.Chance ?? -1).ToList();
         var goalMods = mods.Select(mod => OrbComparison.WantedPart(mod, goal)).OfType<ModOdds>().ToList();
-        string[] used = [.. new[] { power?.Item ?? essenceChoice?.Source, omenChoice?.Item, lordChoice?.Item }.OfType<string>()];
         return Write(new
         {
-            cost = used.Length == 0 ? null : Price(data.Prices.FindTotals([used])[0]),
-            costExalted = used.Length == 0 ? null : Exalted(used),
-            costItems = used,
+            cost = Price(data.Prices.FindTotals([choice.Items])[0]),
+            costExalted = Exalted(choice.Items),
+            costItems = choice.Items,
             goalChance = goalMods.Count == 0 || goalMods.Any(mod => mod.Chance is null) ? null : Percent(goalMods.Sum(mod => mod.Chance)),
             removes = outcome.Losses.Select(loss => new { loss.Key.Kind, loss.Key.Name, loss.Key.Text, chance = Percent(loss.Value) }),
             mods = mods.Select(mod => new
@@ -322,7 +323,7 @@ internal sealed class CraftingTools(CraftingData data)
                 return (null, [], $"Bei {baseItem} hängen die Mods von der Basis ab. Je Pool eine Basis: {string.Join(", ", pools)}");
             name = pools[0];
         }
-        return (new AffixItem(name, name, isMagic, itemLevel, null, catalog.Pools[catalog.Bases[name]], [], new Dictionary<string, int>()), [], "");
+        return (new AffixItem(name, name, isMagic ? ItemRarity.Magic : ItemRarity.Rare, itemLevel, null, catalog.Pools[catalog.Bases[name]], [], new Dictionary<string, int>()), [], "");
     }
 
     // Gewünschte Mods gehören zum geprüften Item, nicht zu einem gedachten
@@ -330,7 +331,7 @@ internal sealed class CraftingTools(CraftingData data)
     {
         if (!string.IsNullOrWhiteSpace(baseItem))
             return [];
-        var keys = KeysOf(item).Select(key => $"{key.Kind} {key.Name}").ToHashSet();
+        var keys = KeysOf(item).Select(key => ModKey.Of(key.Kind, key.Name)).ToHashSet();
         return data.Goals.Where(entry => keys.Contains(entry.Key)).ToDictionary();
     }
 

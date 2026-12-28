@@ -1,9 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace Poe2Helper.Affixes;
 
 // Weight fehlt, wenn es niemand kennt
 internal sealed record PoolTier(int Tier, int Level, double? Weight, string Text);
 
-internal sealed record PoolMod(string Kind, string[] Groups, string Name, List<PoolTier> Tiers);
+internal sealed record PoolMod(string Kind, string[] Groups, string Name, List<PoolTier> Tiers)
+{
+    [JsonIgnore]
+    public string Key => ModKey.Of(Kind, Name);
+}
 
 // Mods, die kein Orb bringt. Source ist der Name der Essenz oder des Alloys, "Bone", "Blood" (Bloodvial) oder "Other".
 // Lord: Amanamu, Kurgal oder Ulaman, wenn der Mod von einem Abyssal Lord kommt.
@@ -15,6 +21,9 @@ internal sealed record SpecialMod(
     public const string BoneSource = "Bone";
     public const string BloodSource = "Blood";
     public const string BreachSource = "Essence of the Breach";
+
+    [JsonIgnore]
+    public string Key => ModKey.Of(Kind, Name);
 
     // Alloys wirken wie Perfect Essences
     public bool IsEssence => Source.Contains("Essence", StringComparison.Ordinal) || Source.EndsWith(" Alloy", StringComparison.Ordinal);

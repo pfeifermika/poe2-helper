@@ -22,13 +22,13 @@ internal sealed class ItemChecker : IDisposable
         if (!OnOff.IsOn || text is null || GameWindow.FindActive() is null || Item.Parse(text) is not { } item)
             return;
 
-        if (item.Rarity == "Unique" && item.Identified)
+        if (item.Rarity == ItemRarity.Unique && item.Identified)
             ShowPrice(_prices.FindUnique(item.Name, item.BaseType));
-        else if (item.Rarity == "Unique")
+        else if (item.Rarity == ItemRarity.Unique)
             ShowOptions(_prices.FindUnidentified(item.BaseType));
         else if (_prices.FindOnExchange(item.Name, item.Stack) is { } price)
             ShowPrice(price);
-        else if (item.Rarity is "Currency" or "Gem")
+        else if (item.Rarity is ItemRarity.Currency or ItemRarity.Gem)
             ShowPrice(null);
     }
 

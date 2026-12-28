@@ -13,9 +13,9 @@ internal sealed class ItemTab
     public ItemNotes Notes { get; init; } = new();
     public AffixItem? Item { get; private set; }
     public TalkState Talk { get; set; }
-    public HashSet<(string, string, int?)> Added { get; private set; } = [];
-    public HashSet<(string, string, int?)> Unwanted { get; private set; } = [];
-    public (string, string, int?)? Marked { get; set; }
+    public HashSet<AffixIdentity> Added { get; private set; } = [];
+    public HashSet<AffixIdentity> Unwanted { get; private set; } = [];
+    public AffixIdentity? Marked { get; set; }
     public string Orb { get; set; } = NextOrb;
     public int Strength { get; set; }
     public string? Omen { get; set; }
@@ -45,7 +45,7 @@ internal sealed class ItemTab
     // Bei einer Auswahl wie „Strength, Dexterity or Intelligence“ steht auf dem Item nur, was es geworden ist
     private bool IsOnItem(string key)
     {
-        var choices = Item?.Pool.Specials.Where(mod => mod.IsChoice && $"{mod.Kind} {mod.Name}" == key).ToList() ?? [];
+        var choices = Item?.Pool.Specials.Where(mod => mod.IsChoice && mod.Key == key).ToList() ?? [];
         return Kept.Any(affix => affix.Key == key
             || choices.Exists(mod => mod.Kind == affix.Kind && affix.Groups.Any(group => mod.Groups.Contains(group))));
     }

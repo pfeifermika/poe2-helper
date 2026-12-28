@@ -1,9 +1,10 @@
-using Poe2Helper.Affixes;
+using Poe2Helper.ItemCheck;
 
-namespace Poe2Helper.Assistant;
+namespace Poe2Helper.Affixes;
 
+// Ein Orb mit allem, was dazu gewählt ist
 internal sealed record OrbChoice(
-    CraftingOrb Orb, OrbStrength? Strength, OrbOmen? Omen, OrbOmen? Lord, SpecialMod? Essence, ItemAffix? Marked)
+    CraftingOrb Orb, OrbStrength? Strength = null, OrbOmen? Omen = null, OrbOmen? Lord = null, SpecialMod? Essence = null, ItemAffix? Marked = null)
 {
     public string[] Items { get; } = [.. new[] { Strength?.Item ?? Essence?.Source, Omen?.Item, Lord?.Item }.OfType<string>()];
 }
@@ -21,9 +22,10 @@ internal static class OrbComparison
         foreach (var marked in orb.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark
             ? item.Affixes.Where(affix => CraftingOrbs.CanMark(orb, affix)) : [null!])
         {
-            var outcome = AffixOdds.Calculate(item, orb, strength?.MinLevel ?? 0, omen, essence, lord?.Label, marked);
+            var choice = new OrbChoice(orb, strength, omen, lord, essence, marked);
+            var outcome = AffixOdds.Calculate(item, choice);
             if (outcome.Problem is null)
-                yield return (new OrbChoice(orb, strength, omen, lord, essence, marked), outcome);
+                yield return (choice, outcome);
         }
     }
 
@@ -64,7 +66,7 @@ internal static class OrbComparison
             var (next, problem) = Change(item, null, [hit.Key]);
             if (problem is not null)
                 return null;
-            var outcome = AffixOdds.Calculate(next, choice.Orb, choice.Strength?.MinLevel ?? 0, choice.Omen, null);
+            var outcome = AffixOdds.Calculate(next, choice);
             if (outcome.Problem is not null)
                 continue;
             var again = HitsOf(choice, outcome, goals).Where(mod => mod.Key != hit.Key).ToList();
@@ -99,11 +101,12 @@ internal static class OrbComparison
 
         bool Fits(bool isMagic) => AffixKind.All.All(kind => affixes.Count(affix => affix.Kind == kind) <= item.SlotsFor(kind, isMagic));
         var isMagic = item.IsMagic && Fits(true);
-        return Fits(isMagic) ? (item with { Affixes = affixes, IsMagic = isMagic, IsNormal = item.IsNormal && affixes.Count == 0 }, null) : (item, "So viele Mods passen nicht auf das Item.");
+        var rarity = !isMagic ? ItemRarity.Rare : item.IsNormal && affixes.Count == 0 ? ItemRarity.Normal : ItemRarity.Magic;
+        return Fits(isMagic) ? (item with { Affixes = affixes, Rarity = rarity }, null) : (item, "So viele Mods passen nicht auf das Item.");
     }
 
     public static bool Matches(string kind, string name, string wanted) =>
-        name.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase) || $"{kind} {name}".Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
+        name.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase) || ModKey.Of(kind, name).Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private static ItemAffix? Find(AffixItem item, string name)
     {

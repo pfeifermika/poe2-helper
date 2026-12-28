@@ -2,8 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace Poe2Helper.ItemCheck;
 
+internal enum ItemRarity { Other, Normal, Magic, Rare, Unique, Currency, Gem }
+
 // Unidentifiziert und bei Stapeln gibt es nur einen Namen, dann ist BaseType derselbe ohne "Superior"
-internal sealed partial record Item(string Rarity, string Name, string BaseType, int Stack, bool Identified)
+internal sealed partial record Item(ItemRarity Rarity, string Name, string BaseType, int Stack, bool Identified)
 {
     private const string ClassPrefix = "Item Class: ";
     private const string RarityPrefix = "Rarity: ";
@@ -28,7 +30,7 @@ internal sealed partial record Item(string Rarity, string Name, string BaseType,
         var name = names.FirstOrDefault() ?? "";
 
         return new Item(
-            rarity?[RarityPrefix.Length..] ?? "",
+            Enum.TryParse<ItemRarity>(rarity?[RarityPrefix.Length..], out var known) ? known : ItemRarity.Other,
             name,
             names.ElementAtOrDefault(1) ?? QualityPrefix().Replace(name, ""),
             stackLine is null ? 1 : ParseStack(stackLine),

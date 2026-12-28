@@ -5,7 +5,7 @@ internal sealed record TierOdds(PoolTier Tier, bool IsPossible, double? Chance);
 
 internal sealed record ModOdds(string Name, string Kind, double? Chance, IReadOnlyList<TierOdds> Tiers, string? Lord = null)
 {
-    public string Key => $"{Kind} {Name}";
+    public string Key => ModKey.Of(Kind, Name);
 }
 
 // Losses: wie wahrscheinlich welcher Mod weggeht
@@ -25,14 +25,15 @@ internal static class AffixOdds
         public double Total { get; } = Mods.Sum(entry => entry.Tiers.Sum(tier => tier.Weight ?? 0));
     }
 
-    public static Outcome Calculate(
-        AffixItem item, CraftingOrb orb, int minLevel, OrbOmen? omen, SpecialMod? essence, string? lord = null, ItemAffix? marked = null)
+    public static Outcome Calculate(AffixItem item, OrbChoice choice)
     {
         if (item.Lock is { } reason)
             return Outcome.Fail(reason);
+        var (orb, strength, omen, lord, essence, marked) = choice;
+        var minLevel = strength?.MinLevel ?? 0;
         return orb.Effect switch
         {
-            OrbEffect.Add or OrbEffect.Upgrade or OrbEffect.Desecrate => Add(item, orb.Effect, minLevel, omen?.Kind, lord),
+            OrbEffect.Add or OrbEffect.Upgrade or OrbEffect.Desecrate => Add(item, orb.Effect, minLevel, omen?.Kind, lord?.Label),
             OrbEffect.Essence when essence is null => Outcome.Fail(NothingFits),
             OrbEffect.Essence when IsOn(item, essence) => Outcome.Fail("Der Mod ist schon drauf."),
             OrbEffect.Essence when item.IsMagic => FreeKinds(item, item.Affixes, false, essence.Kind).Count > 0

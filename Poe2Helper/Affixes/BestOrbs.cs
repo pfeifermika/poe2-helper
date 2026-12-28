@@ -1,4 +1,3 @@
-using Poe2Helper.Assistant;
 using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Affixes;
