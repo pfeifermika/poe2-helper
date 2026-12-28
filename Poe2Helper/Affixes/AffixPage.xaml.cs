@@ -399,7 +399,7 @@ internal sealed partial class AffixPage : OverlayPage
     {
         var remove = new ToggleButton { Style = (Style)FindResource("UnwantedButton") };
         AutomationProperties.SetName(remove, $"{mod.Name} entfernen");
-        remove.Click += (_, _) => RemoveWanted(mod);
+        remove.Click += (_, _) => RemoveWanted(mod.Key);
         DockPanel.SetDock(remove, Dock.Right);
 
         var content = new DockPanel();
@@ -530,7 +530,8 @@ internal sealed partial class AffixPage : OverlayPage
     // Beide Listen geben die Meldung zurück, wenn sie leer sind
     private string? ShowNextOrbs(AffixItem item, IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
     {
-        if (missing.Count == 0)
+        var outOfReach = _tab.OutOfReach;
+        if (missing.Count == 0 && outOfReach.Count == 0)
         {
             return Wanted.Count > 0 ? "Alles, was du wolltest, ist drauf."
                 : AffixKind.All.Any(kind => _tab.Kept.Count(affix => affix.Kind == kind) < item.SlotsFor(kind, false))
@@ -538,7 +539,8 @@ internal sealed partial class AffixPage : OverlayPage
                     : "Alle Plätze sind belegt. Kreuze oben an, was weg kann.";
         }
 
-        var orbs = BestOrbs.Find(item, missing.ToDictionary(entry => entry.Mod.Key, entry => entry.WorstTier), IsUnwanted, _prices);
+        IReadOnlyList<BestOrb> orbs = missing.Count == 0 ? []
+            : BestOrbs.Find(item, missing.ToDictionary(entry => entry.Mod.Key, entry => entry.WorstTier), IsUnwanted, _prices);
         foreach (var (orb, price) in orbs.Zip(_prices.FindTotals(orbs.Select(orb => orb.Choice.Items))))
             AddNextOrb(orb, price);
 
@@ -554,7 +556,27 @@ internal sealed partial class AffixPage : OverlayPage
                 Rows.Children.Add(row);
             }
         }
+
+        if (outOfReach.Count > 0)
+            AddHeading("Geht nur, solange das Item Magic ist");
+        foreach (var key in outOfReach)
+            AddOutOfReach(item, key);
         return null;
+    }
+
+    private void AddOutOfReach(AffixItem item, string key)
+    {
+        var name = key[(key.IndexOf(' ') + 1)..];
+        var remove = new ToggleButton { Style = (Style)FindResource("UnwantedButton") };
+        AutomationProperties.SetName(remove, $"{name} entfernen");
+        remove.Click += (_, _) => RemoveWanted(key);
+
+        var row = new DockPanel { MinHeight = 46, Margin = new Thickness(8, 0, 8, 0) };
+        row.Children.Add(CreateIcons(item.Pool.Specials.Where(mod => mod.IsEssence && !mod.OnRare && $"{mod.Kind} {mod.Name}" == key)
+            .Select(mod => mod.Source).Where(source => source.StartsWith("Greater ", StringComparison.Ordinal)).Take(1)));
+        AddRight(row, remove, 28);
+        row.Children.Add(CreateText(name, 17));
+        Rows.Children.Add(row);
     }
 
     private void AddNextOrb(BestOrb orb, UnitAmount? price)
@@ -695,7 +717,7 @@ internal sealed partial class AffixPage : OverlayPage
             else if (mod.IsRollable && _tab.OpenWanted != mod.Key)
                 OpenTiers(mod);
             else
-                RemoveWanted(mod);
+                RemoveWanted(mod.Key);
         };
         Rows.Children.Add(new DockPanel { Tag = mod.Key, Children = { star, button } });
         if (isWanted && mod.IsRollable && _tab.OpenWanted == mod.Key)
@@ -762,9 +784,9 @@ internal sealed partial class AffixPage : OverlayPage
         Refresh();
     }
 
-    private void RemoveWanted(WantedMod mod)
+    private void RemoveWanted(string key)
     {
-        Wanted.Remove(mod.Key);
+        Wanted.Remove(key);
         WishesChanged?.Invoke();
         Refresh();
     }

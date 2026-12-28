@@ -37,6 +37,19 @@ internal sealed class ItemTab
         .Where(mod => Notes.Wanted.ContainsKey(mod.Key)).Select(mod => (Mod: mod, WorstTier: Notes.Wanted[mod.Key]))
         .Where(entry => !Kept.Any(affix => entry.Mod.IsMetBy(affix, entry.WorstTier))).ToList();
 
+    // Wünsche, die auf dieses Item nicht mehr kommen können, etwa aus einer Greater Essence, seit es Rare ist.
+    // Ob so ein Mod schon drauf ist, erkennt die App nicht immer.
+    public IReadOnlyList<string> OutOfReach => Notes.Wanted.Keys
+        .Where(key => Mods.All(mod => mod.Key != key) && !IsOnItem(key)).ToList();
+
+    // Bei einer Auswahl wie „Strength, Dexterity or Intelligence“ steht auf dem Item nur, was es geworden ist
+    private bool IsOnItem(string key)
+    {
+        var choices = Item?.Pool.Specials.Where(mod => mod.IsChoice && $"{mod.Kind} {mod.Name}" == key).ToList() ?? [];
+        return Kept.Any(affix => affix.Key == key
+            || choices.Exists(mod => mod.Kind == affix.Kind && affix.Groups.Any(group => mod.Groups.Contains(group))));
+    }
+
     public IEnumerable<ItemAffix> Kept => Item?.Affixes.Where(affix => !Unwanted.Contains(affix.Identity)) ?? [];
 
     public IReadOnlyList<string> UnwantedKeys =>

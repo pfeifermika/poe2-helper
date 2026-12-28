@@ -113,9 +113,16 @@ internal abstract class SideWindow : Window
 
     protected void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 
-    private Edge EdgeAt(Point point)
+    // Auch Klicks aus einem Popup laufen durch das Fenster, das darunter wäre dann alles Rand
+    private bool IsFromHere(RoutedEventArgs e) =>
+        e.OriginalSource is DependencyObject source && PresentationSource.FromDependencyObject(source) == PresentationSource.FromVisual(this);
+
+    private Edge EdgeAt(MouseEventArgs e)
     {
         var edge = Edge.None;
+        if (!IsFromHere(e))
+            return edge;
+        var point = e.GetPosition(this);
         if (CanResize(false) && point.X < EdgeSize)
             edge |= Edge.Left;
         if (CanResize(false) && point.X > ActualWidth - EdgeSize)
@@ -138,13 +145,13 @@ internal abstract class SideWindow : Window
     {
         base.OnPreviewMouseMove(e);
         if (_grab is null && _resizing == Edge.None)
-            Cursor = CursorFor(EdgeAt(e.GetPosition(this)));
+            Cursor = CursorFor(EdgeAt(e));
     }
 
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnPreviewMouseLeftButtonDown(e);
-        var edge = EdgeAt(e.GetPosition(this));
+        var edge = EdgeAt(e);
         if (edge == Edge.None)
             return;
         _resizing = edge;

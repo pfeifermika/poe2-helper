@@ -154,6 +154,8 @@ internal sealed partial class OverlayWindow : SideWindow
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
+        // Sonst holt WPF beim nächsten Klick zuerst das alte Feld zurück, und die Mod-Auswahl springt auf
+        Keyboard.ClearFocus();
         _page?.EndInput();
     }
 }
