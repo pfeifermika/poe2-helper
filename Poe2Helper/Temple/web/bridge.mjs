@@ -6,6 +6,7 @@ import { applyCapture } from './solver/capture-state.mjs'
 import { decodeLayout, encodeLayout } from './solver/blueprint.mjs'
 import { newEncounter, planEncounter } from './solver/encounters.mjs'
 import {
+  adj,
   atlasRules,
   atziriDoor,
   blocksGrowth,
@@ -159,11 +160,28 @@ function describe(before, after) {
   return [...changes, ...names].join(', ')
 }
 
+// Hier taucht der Architect auf: B2 bis D4 und F2 bis H4. Das Feld und seine vier Nachbarn müssen leer sein.
+const architectTiles = [1, 2, 3].flatMap((row) => [1, 2, 3, 5, 6, 7].map((column) => row * 9 + column))
+const keepsAway = 'Hält den Architect fern'
+
+const pathsOf = (board) => [...reachable(board)].filter((i) => board[i].id === 'path')
+
+// Wie viele Schritte der Architect nach dem nächsten Umzug im Schnitt von den Paths weg ist, Infinity ohne freies Feld.
+// Sein jetziges Feld wird dabei frei.
+function architectDistance(board, paths) {
+  const isFree = (i) => !board[i] || board[i].id === 'architect'
+  const steps = architectTiles
+    .filter((i) => isFree(i) && adj[i].every(isFree))
+    .map((i) => Math.min(...paths.map((j) => Math.abs((i % 9) - (j % 9)) + Math.abs(Math.floor(i / 9) - Math.floor(j / 9)))))
+  return steps.length ? steps.reduce((sum, n) => sum + n, 0) / steps.length : Infinity
+}
+
 // Nach einem Lauf fallen zuerst Enden weg. Auf dem Weg zu Atziri lässt der Solver übrige Räume liegen,
 // als Enden neben dem Weg fangen sie Verluste ab.
 function findBuffers(start, cards, skipped, rules) {
   const route = bossRoute(start)
   if (!route.tiles.length) return []
+  const paths = pathsOf(start)
   // Zwei Spymaster bringen sich um, der Sacrificial Chamber geht nur einmal
   let left = skipped.filter((n) => !['path', 'spymaster', 'sacrifice'].includes(cards[n].id))
   let board = start
@@ -171,6 +189,7 @@ function findBuffers(start, cards, skipped, rules) {
   while (left.length) {
     const active = reachable(board)
     const open = growthTiles(board, active)
+    const distance = architectDistance(board, paths)
     let best
     for (const [i, near] of options(board, active)) {
       if (i === atziriDoor || route.tiles.includes(i)) continue
@@ -182,12 +201,14 @@ function findBuffers(start, cards, skipped, rules) {
         if (royalAtRisk(next, connected) || blocksGrowth(next, open) || doorsNeed(next) > doorsNeed(board)) continue
         const after = bossRoute(next)
         if (after.cost > route.cost || (after.detour && !route.detour)) continue
-        const score = 1000 * Number(linked(next, i).length === 1) + lootValue(totals(next, connected, rules))
-        if (!best || score > best.score) best = { score, index, i, board: next }
+        const closer = Number.isFinite(distance) ? Math.max(-1, distance - architectDistance(next, paths)) : 0
+        const score =
+          1000 * Number(linked(next, i).length === 1) + 2000 * closer + lootValue(totals(next, connected, rules))
+        if (!best || score > best.score) best = { score, index, i, board: next, closer }
       }
     }
     if (!best) break
-    moves.push({ index: best.index, i: best.i })
+    moves.push({ index: best.index, i: best.i, effect: best.closer > 0 ? keepsAway : 'Schützt den Weg' })
     board = best.board
     left = left.filter((n) => n !== best.index)
   }
@@ -268,7 +289,7 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
       tile: i,
       name: nameOf(card.id),
       from: card.source ? medalAreas[held[card.source - 1]] : cardAreas[usable[index]],
-      effect: describe(current, next) || (buffers.includes(move) ? 'Schützt den Weg' : ''),
+      effect: describe(current, next) || (move.effect ?? ''),
     }
     current = next
     return step
@@ -291,17 +312,52 @@ function plan({ goal, layout, saved, hasProgress, hasAllPoints, fixes }) {
   }
 }
 
+// Belohnungen, die sonst verfallen, sperren Felder, auf denen der Architect weit weg vom Weg landen würde
+function findBlockers(start, rewards, moves, paths) {
+  const left = rewards.flatMap(({ id }, index) => (id !== 'access' && !moves.some((m) => m.index === index) ? [index] : []))
+  const blockers = []
+  let board = start
+  while (left.length) {
+    const card = { id: rewards[left[0]].id, t: 1, mask: 15 }
+    let best = { distance: architectDistance(board, paths) }
+    for (const i of capture.slots) {
+      if (board[i]) continue
+      const next = board.slice()
+      next[i] = card
+      const distance = architectDistance(next, paths)
+      if (distance >= best.distance || royalAtRisk(next) || bossRoute(next).cost > bossRoute(board).cost) continue
+      best = { distance, i, board: next }
+    }
+    if (!best.board) break
+    blockers.push({ index: left.shift(), i: best.i, card, effect: keepsAway })
+    board = best.board
+  }
+  return blockers
+}
+
 function planRewards(state, rewards) {
   if (!capture.slots.length) return { needsSlots: true }
-  const encounter = { ...newEncounter('console', true), cards: rewards.map(({ id }) => ({ id })), tiles: capture.slots }
-  const { board, moves } = planEncounter({ ...state, encounter })
+  const cards = rewards.map(({ id }) => ({ id }))
+  const planOn = (tiles) => planEncounter({ ...state, encounter: { ...newEncounter('console', true), cards, tiles } })
+  const paths = pathsOf(state.board)
+  let result = planOn(capture.slots)
+  if (state.rush) {
+    // Was den Architect weiter weg treibt, liegt nur dort, wenn der Plan sonst schlechter wäre
+    const distance = architectDistance(state.board, paths)
+    const isFine = (i) => architectDistance(Object.assign(state.board.slice(), { [i]: { id: 'reward', t: 1 } }), paths) <= distance
+    const other = planOn(capture.slots.filter(isFine))
+    const isAsGood = other.moves.length >= result.moves.length && bossRoute(other.board).cost <= bossRoute(result.board).cost
+    if (isAsGood) result = other
+  }
+  const { board, moves } = result
   const current = state.board.slice()
-  const steps = moves.map(({ index, i, card }) => {
+  const blockers = state.rush ? findBlockers(board, rewards, moves, paths) : []
+  const steps = [...moves, ...blockers].map(({ index, i, card, effect }) => {
     const before = current.slice()
     current[i] = card
-    return { tile: i, name: nameOf(card.id), from: rewards[index].area, effect: describe(before, current) }
+    return { tile: i, name: nameOf(card.id), from: rewards[index].area, effect: describe(before, current) || (effect ?? '') }
   })
-  return { steps, isRoyalAtRisk: royalAtRisk(board) }
+  return { steps, isRoyalAtRisk: royalAtRisk(current) }
 }
 
 const actions = {
