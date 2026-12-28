@@ -18,6 +18,14 @@
     <SolidColorBrush x:Key="BorderLineBrush" Color="#858D93" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#FFC2A8" />
     <SolidColorBrush x:Key="ScrollBrush" Color="#6A7278" />
+    <SolidColorBrush x:Key="FieldBrush" Color="#2D3236" />
+    <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
+    <SolidColorBrush x:Key="RowLineBrush" Color="#3B4147" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#23272A" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#F07F73" />
+    <SolidColorBrush x:Key="DangerAreaBrush" Color="#4A2C2B" />
+    <SolidColorBrush x:Key="LossBrush" Color="#FF9E7D" />
+    <SolidColorBrush x:Key="ExtraBrush" Color="#5FB4E5" />
 
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="NumberFont">Bahnschrift</FontFamily>
@@ -96,6 +104,122 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="ActionButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Area" Padding="14,0" CornerRadius="5" BorderThickness="1"
+                            BorderBrush="{StaticResource BorderLineBrush}" Background="{StaticResource SurfaceBrush}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Area" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Mehrere davon liegen nebeneinander auf einer Fläche -->
+    <Style x:Key="SegmentButton" TargetType="ToggleButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Area" Padding="10,0" CornerRadius="4" Background="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource TextBrush}" />
+                            <Setter Property="Foreground" Value="{StaticResource BackgroundBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Gewählt mit einem Strich unten -->
+    <Style x:Key="MarkedButton" TargetType="ToggleButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Area" CornerRadius="5" Background="Transparent">
+                        <Grid>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Border x:Name="Mark" Height="3" VerticalAlignment="Bottom" CornerRadius="0,0,5,5"
+                                    Background="{StaticResource TextBrush}" Visibility="Hidden" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ChoiceRow" TargetType="RadioButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Area" Padding="{TemplateBinding Padding}" CornerRadius="5" BorderThickness="1"
+                            BorderBrush="Transparent" Background="Transparent">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource RowHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                            <Setter TargetName="Area" Property="BorderBrush" Value="{StaticResource BorderLineBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Rahmen und Hintergrund hat die Fläche darum -->
+    <Style x:Key="PlainField" TargetType="TextBox">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="ScrollPage" TargetType="RepeatButton">

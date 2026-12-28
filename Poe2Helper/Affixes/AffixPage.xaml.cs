@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -8,6 +7,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Poe2Helper.Assistant;
 using Poe2Helper.Kurse;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Affixes;
 
@@ -31,7 +31,6 @@ internal sealed partial class AffixPage : OverlayPage
     private readonly CheckKey _key;
     private readonly DispatcherTimer _ages = new() { Interval = AgeInterval };
     private readonly DispatcherTimer _noteTimer = new() { Interval = NoteTime };
-    private readonly HashSet<string> _loading = [];
 
     private IReadOnlyList<ItemTab> _tabs = [];
     // Ohne offenen Tab ein leerer
@@ -151,8 +150,8 @@ internal sealed partial class AffixPage : OverlayPage
         var item = tab.Item!;
         var isChosen = tab == _tab;
         var isTiny = TabWidth < SmallestNamedTab;
-        var picture = new Image { Width = 26, Height = 32, Margin = new Thickness(0, 0, 7, 0), Source = _icons.Get(_prices.FindPicture(item.Base)) };
-        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+        var picture = CreateImage(_icons.Get(_prices.FindPicture(item.Base)), 26, 32);
+        picture.Margin = new Thickness(0, 0, 7, 0);
         var content = new DockPanel();
         if (picture.Source is not null)
             content.Children.Add(picture);
@@ -211,23 +210,9 @@ internal sealed partial class AffixPage : OverlayPage
 
     private async void LoadPictures()
     {
-        var urls = _tabs.Select(tab => _prices.FindPicture(tab.Item!.Base)).OfType<string>()
-            .Where(url => _icons.Get(url) is null && _loading.Add(url)).ToList();
-        if (urls.Count == 0)
-            return;
-        try
-        {
-            if (await Task.Run(() => IconStore.DownloadMissingAsync(urls, CancellationToken.None)))
-                ShowTabRow();
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.IO.IOException or UnauthorizedAccessException)
-        {
-            // Bis zum nächsten Versuch steht im Tab nur der Name
-        }
-        finally
-        {
-            _loading.ExceptWith(urls);
-        }
+        // Bis zum nächsten Versuch steht im Tab nur der Name
+        if (await _icons.LoadAsync(_tabs.Select(tab => _prices.FindPicture(tab.Item!.Base))))
+            ShowTabRow();
     }
 
     private void UpdateAges()
@@ -341,15 +326,15 @@ internal sealed partial class AffixPage : OverlayPage
             var name = CreateText(affix.Name, 16);
             if (isUnwanted)
             {
-                name.Foreground = Find("UnwantedBrush");
+                name.Foreground = Find("DangerBrush");
                 name.TextDecorations = TextDecorations.Strikethrough;
             }
             content.Children.Add(name);
             var slot = new Border
             {
                 Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(8, 0, 2, 0), CornerRadius = new CornerRadius(4),
-                Background = Find(isUnwanted ? "UnwantedAreaBrush" : "SurfaceBrush"), BorderThickness = new Thickness(1),
-                BorderBrush = ReferenceEquals(affix, marked) || isUnwanted ? Find("UnwantedBrush")
+                Background = Find(isUnwanted ? "DangerAreaBrush" : "SurfaceBrush"), BorderThickness = new Thickness(1),
+                BorderBrush = ReferenceEquals(affix, marked) || isUnwanted ? Find("DangerBrush")
                     : _tab.Added.Contains(affix.Identity) ? Find("AccentBrush") : Brushes.Transparent,
                 ToolTip = affix.Text, Child = content,
             };
@@ -997,12 +982,7 @@ internal sealed partial class AffixPage : OverlayPage
         return area;
     }
 
-    private Image CreateIcon(string? item, double size)
-    {
-        var icon = new Image { Width = size, Height = size, Source = item is null ? null : _icons.Get(_prices.FindImage(item)) };
-        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
-        return icon;
-    }
+    private Image CreateIcon(string? item, double size) => CreateImage(item is null ? null : _icons.Get(_prices.FindImage(item)), size, size);
 
     private InlineNumber CreateNumber(string text, string ink, double size, TextAlignment alignment = TextAlignment.Left, double? textSize = null) =>
         new(text, size, textSize ?? size) { Foreground = Find(ink), TextAlignment = alignment };
@@ -1027,8 +1007,6 @@ internal sealed partial class AffixPage : OverlayPage
         row.Children.Add(element);
     }
 
-    private static Visibility VisibleWhen(bool isVisible) => isVisible ? Visibility.Visible : Visibility.Collapsed;
-
     private string TierRange(ModOdds mod)
     {
         var tiers = mod.Tiers.Where(tier => tier.IsPossible).Select(tier => tier.Tier).ToList();
@@ -1051,6 +1029,4 @@ internal sealed partial class AffixPage : OverlayPage
         >= 0.001 => $"{(chance.Value * 100).ToString("0.0", NumberText.German)} %",
         _ => "<0,1 %",
     };
-
-    private Brush Find(string key) => (Brush)FindResource(key);
 }

@@ -24,7 +24,7 @@ internal sealed record Catalog
     public IReadOnlyDictionary<string, string> Pictures { get; init; } = new Dictionary<string, string>();
 
     public string? FindPicture(string baseType) =>
-        Pictures.TryGetValue(baseType, out var path) ? $"{IconStore.PictureUrl}{path}.webp" : null;
+        Pictures.TryGetValue(baseType, out var path) ? IconStore.PictureAt(path) : null;
 
     // Greater und Perfect mit demselben Bild wie das normale Item bekommen II und III wie im Spiel
     public string? FindImage(string name)

@@ -10,7 +10,7 @@ namespace Poe2Helper.Kurse;
 internal sealed class IconStore
 {
     public const char TierMark = '#';
-    public const string PictureUrl = "https://repoe-fork.github.io/poe2/Art/2DItems/";
+    private const string PictureUrl = "https://repoe-fork.github.io/poe2/Art/2DItems/";
 
     private const string NinjaUrl = "https://assets.poe.ninja/";
     private const string GggUrl = "https://web.poecdn.com/gen/image/";
@@ -18,6 +18,10 @@ internal sealed class IconStore
     private static readonly HttpClient Client = Http.Create();
 
     private readonly Dictionary<string, ImageSource?> _cache = [];
+    private readonly HashSet<string> _loading = [];
+
+    // Adresse eines Bildes von RePoE, in den Daten steht sie ohne Anfang und Endung
+    public static string PictureAt(string path) => $"{PictureUrl}{path}.webp";
 
     public ImageSource? Get(string? url)
     {
@@ -53,6 +57,26 @@ internal sealed class IconStore
         result.Render(visual);
         result.Freeze();
         return result;
+    }
+
+    // true, wenn danach neue Bilder da sein können. Klappt es nicht, versucht es der nächste Aufruf wieder.
+    public async Task<bool> LoadAsync(IEnumerable<string?> urls)
+    {
+        var missing = urls.OfType<string>().Where(url => Get(url) is null && _loading.Add(url)).ToList();
+        if (missing.Count == 0)
+            return false;
+        try
+        {
+            return await Task.Run(() => DownloadMissingAsync(missing, CancellationToken.None));
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            _loading.ExceptWith(missing);
+        }
     }
 
     public static async Task<bool> DownloadMissingAsync(IEnumerable<string?> urls, CancellationToken token)

@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Poe2Helper.Kurse;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Filters;
 
@@ -49,7 +49,6 @@ internal sealed partial class FilterPage : OverlayPage
     private string _insertedText = "";
     private (int Index, ItemFilter Filter)? _deleted;
     private bool _isInserting;
-    private bool _isLoading;
 
     private FilterCatalog Catalog => _catalog.Catalog;
 
@@ -105,7 +104,7 @@ internal sealed partial class FilterPage : OverlayPage
 
     private void ShowParts(bool isEditor)
     {
-        Footer.Visibility = VisibleIf(isEditor);
+        Footer.Visibility = VisibleWhen(isEditor);
         SetSubHeader(isEditor ? EditRow : null);
     }
 
@@ -399,7 +398,7 @@ internal sealed partial class FilterPage : OverlayPage
         field.GotKeyboardFocus += (_, _) => OpenPicker(view);
         field.TextChanged += (_, _) =>
         {
-            placeholder.Visibility = VisibleIf(field.Text.Length == 0);
+            placeholder.Visibility = VisibleWhen(field.Text.Length == 0);
             if (field.Text.Length > 0)
                 OpenPicker(view);
             if (_picking == view)
@@ -457,7 +456,7 @@ internal sealed partial class FilterPage : OverlayPage
             }
         }
         foreach (var button in _groupArea.Children.OfType<Button>())
-            button.Visibility = VisibleIf(button.Tag is ModGroup { Mods.Count: > 1 });
+            button.Visibility = VisibleWhen(button.Tag is ModGroup { Mods.Count: > 1 });
     }
 
     private Border CreateModRow(GroupView view, ModChoice choice, FilterMod? mod, bool hasLine)
@@ -579,7 +578,7 @@ internal sealed partial class FilterPage : OverlayPage
     private void ShowDetail(FilterMod? mod)
     {
         PickerText.Text = mod?.Text ?? "";
-        PickerDetail.Visibility = VisibleIf(mod is not null);
+        PickerDetail.Visibility = VisibleWhen(mod is not null);
     }
 
     private Button CreateOption(GroupView view, FilterMod mod, bool isHit)
@@ -643,11 +642,11 @@ internal sealed partial class FilterPage : OverlayPage
         LengthProblem.Text = isTooLong ? "  Zu lang" : "";
         LengthText.Foreground = Find(isTooLong ? "ErrorBrush" : "MutedBrush");
         LengthText.ToolTip = text.Length > 0 ? text : null;
-        RoundButton.Visibility = VisibleIf(isTooLong && !_filter.IsRounded);
-        CopyButton.Visibility = VisibleIf(text.Length > 0 && !isTooLong);
+        RoundButton.Visibility = VisibleWhen(isTooLong && !_filter.IsRounded);
+        CopyButton.Visibility = VisibleWhen(text.Length > 0 && !isTooLong);
         ShowCopied(false);
         InsertButton.IsEnabled = text.Length > 0 && !isTooLong;
-        InsertedMark.Visibility = VisibleIf(isInserted);
+        InsertedMark.Visibility = VisibleWhen(isInserted);
         InsertLabel.Text = isInserted ? "Eingefügt" : "Einfügen";
     }
 
@@ -685,7 +684,7 @@ internal sealed partial class FilterPage : OverlayPage
     private void ShowNote(string text, bool canUndo)
     {
         NoteText.Text = text;
-        UndoButton.Visibility = VisibleIf(canUndo);
+        UndoButton.Visibility = VisibleWhen(canUndo);
         Note.Visibility = Visibility.Visible;
         _noteEnd.Stop();
         _noteEnd.Start();
@@ -708,38 +707,19 @@ internal sealed partial class FilterPage : OverlayPage
 
     private async void LoadPictures()
     {
-        if (_isLoading)
-            return;
         var urls = Enum.GetValues<FilterKind>()
-            .SelectMany(kind => Catalog.Pictures.GetValueOrDefault(kind.ToString())?.Keys.Select(key => Catalog.FindPicture(kind, key)) ?? [])
-            .OfType<string>()
-            .Where(url => _icons.Get(url) is null)
-            .ToList();
-        if (urls.Count == 0)
+            .SelectMany(kind => Catalog.Pictures.GetValueOrDefault(kind.ToString())?.Keys.Select(key => Catalog.FindPicture(kind, key)) ?? []);
+        // Bis zum nächsten Öffnen fehlen die Bilder
+        if (!await _icons.LoadAsync(urls))
             return;
-        _isLoading = true;
-        try
-        {
-            if (!await Task.Run(() => IconStore.DownloadMissingAsync(urls, CancellationToken.None)))
-                return;
-            foreach (var (image, url) in _pictures)
-                image.Source = _icons.Get(url);
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.IO.IOException or UnauthorizedAccessException)
-        {
-            // Bis zum nächsten Öffnen fehlen die Bilder
-        }
-        finally
-        {
-            _isLoading = false;
-        }
+        foreach (var (image, url) in _pictures)
+            image.Source = _icons.Get(url);
     }
 
     private Image CreatePicture(FilterKind kind, string key, double size)
     {
         var url = Catalog.FindPicture(kind, key);
-        var image = new Image { Width = size, Height = size, Source = _icons.Get(url) };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        var image = CreateImage(_icons.Get(url), size, size);
         if (url is not null)
             _pictures.Add((image, url));
         return image;
@@ -755,11 +735,7 @@ internal sealed partial class FilterPage : OverlayPage
     private Path CreateShape(string shape, string brush) =>
         new() { Style = FindStyle("Shape"), Data = (Geometry)FindResource(shape), Stroke = Find(brush) };
 
-    private Brush Find(string key) => (Brush)FindResource(key);
-
     private Style FindStyle(string key) => (Style)FindResource(key);
-
-    private static Visibility VisibleIf(bool condition) => condition ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnBackClick(object sender, RoutedEventArgs e)
     {

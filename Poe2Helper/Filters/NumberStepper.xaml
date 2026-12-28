@@ -41,9 +41,8 @@
                 <TextBlock x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" FontSize="16"
                            FontFamily="{StaticResource NumberFont}" Foreground="{StaticResource MutedBrush}" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0">
-                    <TextBox x:Name="Number" MaxLength="3" MinWidth="6" Padding="0" BorderThickness="0" Background="Transparent" FontSize="17"
-                             FontFamily="{StaticResource NumberFont}" Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}"
-                             SelectionBrush="{StaticResource AccentBrush}" FocusVisualStyle="{x:Null}" ContextMenu="{x:Null}"
+                    <TextBox x:Name="Number" MaxLength="3" MinWidth="6" Style="{StaticResource PlainField}" FontSize="17"
+                             FontFamily="{StaticResource NumberFont}" ContextMenu="{x:Null}"
                              TextChanged="OnTextChanged" GotKeyboardFocus="OnFocusChanged" LostKeyboardFocus="OnFocusChanged" />
                     <TextBlock x:Name="Unit" FontSize="17" FontFamily="{StaticResource NumberFont}" />
                 </StackPanel>

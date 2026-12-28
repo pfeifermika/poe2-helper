@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Keys = System.Windows.Forms.Keys;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Temple;
 
@@ -145,8 +146,6 @@ internal sealed class TempleMarks : SideWindow
         public double PixelScale { get; set; } = 1;
 
         private TempleGeometry Grid => _plan.Geometry;
-
-        private static Brush Find(string key) => (Brush)Application.Current.FindResource(key);
 
         private static SolidColorBrush Freeze(Color color)
         {

@@ -4,11 +4,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Poe2Helper">
     <local:OverlayPage.Resources>
-        <SolidColorBrush x:Key="LossBrush" Color="#FF9E7D" />
-        <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
-        <SolidColorBrush x:Key="FieldBrush" Color="#2D3236" />
-        <SolidColorBrush x:Key="UnwantedBrush" Color="#F07F73" />
-        <SolidColorBrush x:Key="UnwantedAreaBrush" Color="#4A2C2B" />
         <SolidColorBrush x:Key="OldAreaBrush" Color="#4B382F" />
         <Geometry x:Key="ClockShape">M8,1.2 A6.8,6.8 0 1 1 7.99,1.2 Z M8,4.2 V8 L10.6,9.8</Geometry>
 
@@ -69,56 +64,9 @@
 
         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
 
-        <Style x:Key="OrbButton" TargetType="RadioButton">
-            <Setter Property="Focusable" Value="False" />
+        <Style x:Key="OrbButton" TargetType="RadioButton" BasedOn="{StaticResource MarkedButton}">
             <Setter Property="Margin" Value="2,0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Area" CornerRadius="5" Background="Transparent">
-                            <Grid>
-                                <ContentPresenter Margin="2,7,2,8" HorizontalAlignment="Center" />
-                                <Border x:Name="Mark" Height="3" VerticalAlignment="Bottom" CornerRadius="0,0,5,5"
-                                        Background="{StaticResource TextBrush}" Visibility="Hidden" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="SegmentButton" TargetType="RadioButton">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Area" Padding="10,0" CornerRadius="4" Background="Transparent">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource TextBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource BackgroundBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Padding" Value="2,7,2,8" />
         </Style>
 
         <Style x:Key="RowButton" TargetType="Button">
@@ -169,30 +117,10 @@
             </Setter>
         </Style>
 
-        <Style x:Key="EssenceButton" TargetType="RadioButton">
-            <Setter Property="Focusable" Value="False" />
+        <Style x:Key="EssenceButton" TargetType="RadioButton" BasedOn="{StaticResource ChoiceRow}">
             <Setter Property="MinHeight" Value="62" />
             <Setter Property="Margin" Value="0,0,0,2" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Area" Padding="10,6" CornerRadius="5" BorderThickness="1" BorderBrush="Transparent"
-                                Background="Transparent">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource RowHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                                <Setter TargetName="Area" Property="BorderBrush" Value="{StaticResource BorderLineBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Padding" Value="10,6" />
         </Style>
 
         <Style x:Key="UnwantedButton" TargetType="ToggleButton">
@@ -209,7 +137,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource UnwantedBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
@@ -288,7 +216,7 @@
             <Button x:Name="AnswerButton" DockPanel.Dock="Top" Margin="8,4,8,8" Style="{StaticResource RowButton}"
                     Visibility="Collapsed" Click="OnAnswerClick">
                 <Border Padding="12,7" CornerRadius="5" Background="{StaticResource AccentBrush}">
-                    <TextBlock Text="Antwort zum anderen Item öffnen" FontSize="16" HorizontalAlignment="Center" Foreground="#23272A" />
+                    <TextBlock Text="Antwort zum anderen Item öffnen" FontSize="16" HorizontalAlignment="Center" Foreground="{StaticResource OnAccentBrush}" />
                 </Border>
             </Button>
             <Grid x:Name="Slots" DockPanel.Dock="Top" Margin="16,0,16,10">
@@ -316,9 +244,7 @@
                             <Grid>
                                 <TextBlock x:Name="SearchPlaceholder" Text="Mod suchen" Margin="12,0" VerticalAlignment="Center"
                                            Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" />
-                                <TextBox x:Name="Search" Padding="9,0" VerticalContentAlignment="Center" BorderThickness="0"
-                                         Background="Transparent" Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}"
-                                         SelectionBrush="{StaticResource AccentBrush}" FocusVisualStyle="{x:Null}"
+                                <TextBox x:Name="Search" Padding="9,0" Style="{StaticResource PlainField}"
                                          AutomationProperties.Name="Mod suchen" TextChanged="OnSearchChanged"
                                          PreviewMouseLeftButtonDown="OnSearchClick" />
                             </Grid>

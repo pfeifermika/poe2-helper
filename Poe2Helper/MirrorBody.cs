@@ -5,6 +5,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper;
 
@@ -105,12 +106,10 @@ internal sealed class MirrorBody : Grid
         };
         if (isGray)
         {
-            var gray = CreateImage(picture);
-            gray.Source = CreateGray(picture);
-            mirror.Children.Add(gray);
+            mirror.Children.Add(CreateImage(CreateGray(picture), MirrorSize, MirrorSize));
             _color.Rect = new Rect(0, MirrorSize, MirrorSize, 0);
         }
-        var image = CreateImage(picture);
+        var image = CreateImage(picture, MirrorSize, MirrorSize);
         image.Clip = _color;
         mirror.Children.Add(image);
         mirror.Children.Add(new Rectangle
@@ -124,13 +123,6 @@ internal sealed class MirrorBody : Grid
             OpacityMask = new ImageBrush(picture),
         });
         return mirror;
-    }
-
-    private static Image CreateImage(BitmapSource picture)
-    {
-        var image = new Image { Source = picture, Width = MirrorSize, Height = MirrorSize };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        return image;
     }
 
     private static BitmapSource LoadPicture()

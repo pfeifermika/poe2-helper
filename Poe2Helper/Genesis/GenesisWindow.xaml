@@ -7,11 +7,6 @@
         ShowActivated="False" ShowInTaskbar="False" Topmost="True" Focusable="False" UseLayoutRounding="True"
         Background="{StaticResource BackgroundBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="17" Foreground="{StaticResource TextBrush}">
-    <local:SideWindow.Resources>
-        <SolidColorBrush x:Key="ExtraBrush" Color="#5FB4E5" />
-
-    </local:SideWindow.Resources>
-
     <Border x:Name="Body" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
         <StackPanel Margin="12">
             <DockPanel>

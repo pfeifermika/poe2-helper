@@ -8,34 +8,18 @@
         Background="{StaticResource BackgroundBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="17" Foreground="{StaticResource TextBrush}">
     <local:SideWindow.Resources>
-        <Style x:Key="PageButton" TargetType="RadioButton">
-            <Setter Property="Focusable" Value="False" />
+        <Style x:Key="PageButton" TargetType="RadioButton" BasedOn="{StaticResource MarkedButton}">
             <Setter Property="Height" Value="40" />
             <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Padding" Value="11,0,14,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Area" CornerRadius="5" Background="Transparent">
-                            <Grid>
-                                <ContentPresenter Margin="11,0,14,0" VerticalAlignment="Center" />
-                                <Border x:Name="Mark" Height="3" VerticalAlignment="Bottom" CornerRadius="0,0,5,5"
-                                        Background="{StaticResource TextBrush}" Visibility="Hidden" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="PageIcon" TargetType="Path">

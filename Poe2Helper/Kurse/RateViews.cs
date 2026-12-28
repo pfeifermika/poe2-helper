@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Kurse;
 
@@ -8,15 +9,15 @@ internal sealed record FavoriteView(Favorite Favorite, string Name, AmountView F
 // Ohne Bild steht der Name da
 internal sealed record AmountView(string Number, string Name, ImageSource? Icon, bool HasPlus = false)
 {
-    public Visibility PlusVisibility => HasPlus ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PlusVisibility => VisibleWhen(HasPlus);
     public string Unit => Icon is null ? $"  {Name}" : "";
-    public Visibility NameVisibility => Icon is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NameVisibility => VisibleWhen(Icon is null);
 }
 
 // Mit Gegenwert ist es ein Tauschverhältnis, sonst nur ein Betrag
 internal sealed record OtherValueView(AmountView Value, AmountView? Counter = null)
 {
-    public Visibility CounterVisibility => Counter is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility CounterVisibility => VisibleWhen(Counter is not null);
 }
 
 internal sealed record HeadingRow(string Title);

@@ -11,6 +11,7 @@ using Poe2Helper.Assistant;
 using Poe2Helper.Buffs;
 using Poe2Helper.Kurse;
 using Poe2Helper.Temple;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper;
 
@@ -76,7 +77,7 @@ internal sealed partial class SettingsWindow : Window
         AutostartChoice.IsChecked = Autostart.IsEnabled;
         StartHint.Content = new SwitchRow("Hinweis beim Spielstart", startHint);
         VersionText.Text = $"Version {AppUpdates.Version}";
-        UpdateArea.Visibility = updates.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        UpdateArea.Visibility = VisibleWhen(updates.IsAvailable);
         _updates.Changed += ShowUpdate;
         ShowUpdate();
         _rates.Changed += ShowLeagues;
@@ -137,10 +138,10 @@ internal sealed partial class SettingsWindow : Window
 
     private void ShowClaude()
     {
-        ClaudeReady.Visibility = _claude == ClaudeState.Ready ? Visibility.Visible : Visibility.Collapsed;
-        ClaudeAction.Visibility = _claude is ClaudeState.Missing or ClaudeState.LoggedOut ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeReady.Visibility = VisibleWhen(_claude == ClaudeState.Ready);
+        ClaudeAction.Visibility = VisibleWhen(_claude is ClaudeState.Missing or ClaudeState.LoggedOut);
         ClaudeAction.Content = _claude == ClaudeState.Missing ? "Installieren" : "Anmelden";
-        ClaudeOptions.Visibility = _claude is ClaudeState.Ready or ClaudeState.LoggedOut ? Visibility.Visible : Visibility.Collapsed;
+        ClaudeOptions.Visibility = VisibleWhen(_claude is ClaudeState.Ready or ClaudeState.LoggedOut);
     }
 
     private async void CheckClaude()
@@ -208,7 +209,7 @@ internal sealed partial class SettingsWindow : Window
         var leagues = _rates.Catalog.Leagues;
         LeagueChoice.ItemsSource = leagues;
         LeagueChoice.SelectedItem = leagues.FirstOrDefault(league => league.Name == _rates.League);
-        LeagueRow.Visibility = leagues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LeagueRow.Visibility = VisibleWhen(leagues.Count > 0);
         _isShowingLeagues = false;
     }
 
@@ -222,15 +223,15 @@ internal sealed partial class SettingsWindow : Window
     {
         UpdateText.Text = _updates.ActionText;
         UpdateButton.IsEnabled = !_updates.IsBusy;
-        UpdateSpinner.Visibility = _updates.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSpinner.Visibility = VisibleWhen(_updates.IsBusy);
         UpdateProgress.BeginAnimation(WidthProperty, _updates.Progress is { } percent
             ? new DoubleAnimation(UpdateButton.Width * percent / 100, ProgressStep)
             : null);
         if (_updates.IsReady)
         {
-            UpdateButton.Background = (Brush)FindResource("AccentBrush");
-            UpdateButton.BorderBrush = (Brush)FindResource("AccentBrush");
-            UpdateButton.Foreground = (Brush)FindResource("BackgroundBrush");
+            UpdateButton.Background = Find("AccentBrush");
+            UpdateButton.BorderBrush = Find("AccentBrush");
+            UpdateButton.Foreground = Find("BackgroundBrush");
         }
     }
 

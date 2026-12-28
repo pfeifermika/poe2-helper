@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Poe2Helper.Assistant;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Kurse;
 
@@ -58,7 +59,7 @@ internal sealed partial class RatePage : OverlayPage
         _selected = null;
         _showAll = false;
         Input.Clear();
-        AskButton.Visibility = VisibleIf(ClaudeCode.Find() is not null);
+        AskButton.Visibility = VisibleWhen(ClaudeCode.Find() is not null);
         ShowItems(scrollToTop: true);
     }
 
@@ -71,7 +72,7 @@ internal sealed partial class RatePage : OverlayPage
 
     public void ShowTalk(TalkState state)
     {
-        TalkMark.Visibility = VisibleIf(state.HasMark());
+        TalkMark.Visibility = VisibleWhen(state.HasMark());
         AskLabel.Text = state.Label();
     }
 
@@ -98,7 +99,7 @@ internal sealed partial class RatePage : OverlayPage
                     CreateAmount(fromNumber, from), CreateAmount(toNumber, to)));
             }
         }
-        NoFavorites.Visibility = _items is not null && _favorites.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoFavorites.Visibility = VisibleWhen(_items is not null && _favorites.Count == 0);
     }
 
     // Die kleinere Seite ist immer 1
@@ -127,11 +128,11 @@ internal sealed partial class RatePage : OverlayPage
             ScrollToTop();
         }
 
-        Placeholder.Visibility = VisibleIf(Input.Text.Length == 0);
-        FavoritesArea.Visibility = VisibleIf(_items is not null && !searching && !_showAll);
-        RowsArea.Visibility = VisibleIf(_rows.Count > 0);
-        Heading.Visibility = VisibleIf(listsAll);
-        AllItems.Visibility = VisibleIf(!searching && _items?.Categories.Count > 0);
+        Placeholder.Visibility = VisibleWhen(Input.Text.Length == 0);
+        FavoritesArea.Visibility = VisibleWhen(_items is not null && !searching && !_showAll);
+        RowsArea.Visibility = VisibleWhen(_rows.Count > 0);
+        Heading.Visibility = VisibleWhen(listsAll);
+        AllItems.Visibility = VisibleWhen(!searching && _items?.Categories.Count > 0);
         AllItems.Content = _showAll ? "Favoriten" : "Alle Items";
         ShowHeading();
         ShowMessage(unknown, listsAll);
@@ -147,8 +148,6 @@ internal sealed partial class RatePage : OverlayPage
         if (VisualTreeHelper.GetChildrenCount(Rows) > 0 && VisualTreeHelper.GetChild(Rows, 0) is Decorator { Child: ScrollViewer viewer })
             viewer.ScrollToVerticalOffset(0);
     }
-
-    private static Visibility VisibleIf(bool condition) => condition ? Visibility.Visible : Visibility.Collapsed;
 
     private IEnumerable<object> AllRows()
     {
@@ -201,12 +200,12 @@ internal sealed partial class RatePage : OverlayPage
             text = "Keine Kurse";
         }
         Message.Text = text;
-        Message.Visibility = VisibleIf(text.Length > 0);
+        Message.Visibility = VisibleWhen(text.Length > 0);
     }
 
     private void ShowAnswer()
     {
-        Answer.Visibility = VisibleIf(_selected is not null);
+        Answer.Visibility = VisibleWhen(_selected is not null);
         if (_items is not { } list || _query is not { } query || _selected is not { } item)
         {
             ShowStar(null);
@@ -220,7 +219,7 @@ internal sealed partial class RatePage : OverlayPage
         AnswerName.Text = item.Unique is { } unique ? $"{name}, {DetailOf(unique)}" : name;
         AnswerName.Visibility = Visibility.Visible;
         AnswerParts.ItemsSource = icon is null ? null : new[] { new AmountView(NumberText.Amount(query.Amount), item.Name, icon) };
-        AnswerArrow.Visibility = VisibleIf(icon is not null);
+        AnswerArrow.Visibility = VisibleWhen(icon is not null);
         ShowValue(query.Amount * rate, unit);
 
         var others = CreateOthers(OtherUnits(list, unit, item).Select(other => (other, query.Amount * list.Rate(item, other))));
@@ -276,8 +275,8 @@ internal sealed partial class RatePage : OverlayPage
     {
         var saved = favorite is not null && FindSaved(favorite) is not null;
         _starred = favorite;
-        Star.Visibility = VisibleIf(favorite is not null);
-        StarShape.Stroke = (Brush)FindResource(saved ? "AccentBrush" : "MutedBrush");
+        Star.Visibility = VisibleWhen(favorite is not null);
+        StarShape.Stroke = Find(saved ? "AccentBrush" : "MutedBrush");
         StarShape.Fill = saved ? StarShape.Stroke : Brushes.Transparent;
         AutomationProperties.SetName(Star, saved ? "Favorit entfernen" : "Favorit hinzufügen");
     }
@@ -308,8 +307,8 @@ internal sealed partial class RatePage : OverlayPage
         else
             Status.Text = time is null ? "" : $"Stand {time} Uhr";
 
-        Status.Foreground = (Brush)FindResource(failed ? "ErrorBrush" : "MutedBrush");
-        Retry.Visibility = VisibleIf(failed && _service.BlockedUntil is null);
+        Status.Foreground = Find(failed ? "ErrorBrush" : "MutedBrush");
+        Retry.Visibility = VisibleWhen(failed && _service.BlockedUntil is null);
     }
 
     // Tauscht nur zwei Zeilen, damit die Liste nicht springt

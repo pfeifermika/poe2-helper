@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Genesis;
 
@@ -171,6 +172,4 @@ internal sealed partial class GenesisWindow : SideWindow
     {
         Content = new TextBlock { Text = $"{point.Name}\n{point.Effect}", MaxWidth = 400, TextWrapping = TextWrapping.Wrap },
     };
-
-    private Brush Find(string key) => (Brush)FindResource(key);
 }

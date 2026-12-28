@@ -4,8 +4,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Poe2Helper">
     <local:OverlayPage.Resources>
-        <SolidColorBrush x:Key="FieldBrush" Color="#2D3236" />
-        <SolidColorBrush x:Key="RowLineBrush" Color="#3B4147" />
         <SolidColorBrush x:Key="AccentHoverBrush" Color="#E8C886" />
         <Geometry x:Key="PlusShape">M0,6 H12 M6,0 V12</Geometry>
         <Geometry x:Key="SmallPlusShape">M0,5 H10 M5,0 V10</Geometry>
@@ -46,32 +44,11 @@
             </Setter>
         </Style>
 
-        <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Area" Padding="14,0" CornerRadius="5" BorderThickness="1"
-                                BorderBrush="{StaticResource BorderLineBrush}" Background="{StaticResource SurfaceBrush}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="MainButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Height" Value="40" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#23272A" />
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -92,69 +69,15 @@
             </Setter>
         </Style>
 
-        <Style x:Key="SegmentButton" TargetType="ToggleButton">
-            <Setter Property="Focusable" Value="False" />
+        <Style x:Key="SegmentButton" TargetType="ToggleButton" BasedOn="{StaticResource SegmentButton}">
             <Setter Property="Height" Value="30" />
             <Setter Property="Margin" Value="1,0" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Area" Padding="10,0" CornerRadius="4" Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource TextBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource BackgroundBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
-        <Style x:Key="TypeButton" TargetType="ToggleButton">
-            <Setter Property="Focusable" Value="False" />
+        <Style x:Key="TypeButton" TargetType="ToggleButton" BasedOn="{StaticResource MarkedButton}">
             <Setter Property="Margin" Value="1,0" />
+            <Setter Property="Padding" Value="0,6,0,8" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Area" CornerRadius="5" Background="Transparent">
-                            <Grid>
-                                <ContentPresenter Margin="0,6,0,8" HorizontalAlignment="Center" />
-                                <Border x:Name="Mark" Height="3" VerticalAlignment="Bottom" CornerRadius="0,0,5,5"
-                                        Background="{StaticResource TextBrush}" Visibility="Hidden" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Area" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="PlainField" TargetType="TextBox">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
-            <Setter Property="SelectionBrush" Value="{StaticResource AccentBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
     </local:OverlayPage.Resources>
 
@@ -182,7 +105,7 @@
                 <DockPanel>
                     <Button x:Name="InsertButton" DockPanel.Dock="Right" Style="{StaticResource MainButton}" Click="OnInsertClick">
                         <StackPanel Orientation="Horizontal">
-                            <Path x:Name="InsertedMark" Margin="0,0,9,0" Style="{StaticResource Shape}" Stroke="#23272A" StrokeThickness="2.2"
+                            <Path x:Name="InsertedMark" Margin="0,0,9,0" Style="{StaticResource Shape}" Stroke="{StaticResource OnAccentBrush}" StrokeThickness="2.2"
                                   Data="{StaticResource CheckShape}" />
                             <TextBlock x:Name="InsertLabel" />
                         </StackPanel>

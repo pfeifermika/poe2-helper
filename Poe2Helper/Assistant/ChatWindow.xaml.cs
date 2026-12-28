@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Poe2Helper.Affixes;
 using Poe2Helper.Kurse;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Assistant;
 
@@ -207,7 +208,7 @@ internal sealed partial class ChatWindow : SideWindow
     {
         if (IsSeen)
             _talk.IsUnread = false;
-        NewButton.Visibility = _talk.Panel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NewButton.Visibility = VisibleWhen(_talk.Panel.Children.Count > 0);
         PlanButton.IsEnabled = IdeasButton.IsEnabled = _talk.Running is null;
         // Hidden statt Collapsed, damit nichts verrutscht
         foreach (var button in _talk.Retries.Append(SendButton))
@@ -261,7 +262,7 @@ internal sealed partial class ChatWindow : SideWindow
     private void OnIdeasClick(object sender, RoutedEventArgs e) => Ask("Verbessern", CraftingPrompts.IdeasAsk);
 
     private void OnInputChanged(object sender, TextChangedEventArgs e) =>
-        Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Placeholder.Visibility = VisibleWhen(Input.Text.Length == 0);
 
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
@@ -406,7 +407,7 @@ internal sealed partial class ChatWindow : SideWindow
             var total = new Grid { Margin = new Thickness(10, 4, 10, 0) };
             total.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             total.ColumnDefinitions.Add(new ColumnDefinition());
-            total.Children.Add(new TextBlock { Text = "Zusammen etwa", Foreground = (Brush)FindResource("MutedBrush") });
+            total.Children.Add(new TextBlock { Text = "Zusammen etwa", Foreground = Find("MutedBrush") });
             var value = CreatePrice(answer.Total, 16);
             value.TextWrapping = TextWrapping.Wrap;
             value.TextAlignment = TextAlignment.Right;
@@ -416,7 +417,7 @@ internal sealed partial class ChatWindow : SideWindow
             total.Children.Add(value);
             plan.Children.Add(new Border
             {
-                BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = (Brush)FindResource("LineBrush"),
+                BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Find("LineBrush"),
                 Padding = new Thickness(0, 9, 0, 0), Margin = new Thickness(0, 2, 0, 0), Child = total,
             });
         }
@@ -440,8 +441,8 @@ internal sealed partial class ChatWindow : SideWindow
         var icons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Width = IconColumn, Margin = new Thickness(0, 0, 12, 0) };
         foreach (var (item, i) in (step.Items ?? []).Take(2).Select((item, i) => (item, i)))
         {
-            var image = new Image { Width = 34, Height = 34, Source = _icons.Get(_prices.FindImage(item)), Margin = new Thickness(i == 0 ? 0 : -10, 0, 0, 0) };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            var image = CreateImage(_icons.Get(_prices.FindImage(item)), 34, 34);
+            image.Margin = new Thickness(i == 0 ? 0 : -10, 0, 0, 0);
             icons.Children.Add(image);
         }
         grid.Children.Add(icons);
@@ -449,9 +450,9 @@ internal sealed partial class ChatWindow : SideWindow
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = step.Title, TextWrapping = TextWrapping.Wrap });
         if (!string.IsNullOrWhiteSpace(step.Detail))
-            text.Children.Add(new TextBlock { Text = step.Detail, FontSize = 14, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = step.Detail, FontSize = 14, Foreground = Find("MutedBrush"), TextWrapping = TextWrapping.Wrap });
         if (step.MarkedMod is null && step.Risk is > 0 and var risk)
-            text.Children.Add(new TextBlock { Text = $"Zu {Percent(risk)} geht ein guter Mod verloren", FontSize = 14, Foreground = (Brush)FindResource("RiskBrush"), TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = $"Zu {Percent(risk)} geht ein guter Mod verloren", FontSize = 14, Foreground = Find("DangerBrush"), TextWrapping = TextWrapping.Wrap });
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
@@ -467,7 +468,7 @@ internal sealed partial class ChatWindow : SideWindow
         if (!string.IsNullOrWhiteSpace(step.Cost))
         {
             var cost = CreatePrice(step.Cost, 14);
-            cost.Foreground = (Brush)FindResource("MutedBrush");
+            cost.Foreground = Find("MutedBrush");
             cost.HorizontalAlignment = HorizontalAlignment.Right;
             numbers.Children.Add(cost);
         }
@@ -490,8 +491,9 @@ internal sealed partial class ChatWindow : SideWindow
             if (_icons.Get(_prices.FindImage(unit)) is not { } source)
                 continue;
             AddText(match.Index);
-            var icon = new Image { Width = size + 4, Height = size + 4, Source = source, ToolTip = unit, Margin = new Thickness(4, 0, 0, 0) };
-            RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+            var icon = CreateImage(source, size + 4, size + 4);
+            icon.ToolTip = unit;
+            icon.Margin = new Thickness(4, 0, 0, 0);
             price.Inlines.Add(new InlineUIContainer(icon) { BaselineAlignment = BaselineAlignment.Center });
             start = match.Index + match.Length;
         }
@@ -540,14 +542,14 @@ internal sealed partial class ChatWindow : SideWindow
     {
         HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 340, Margin = new Thickness(0, 14, 0, 0),
         Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10, 10, 2, 10),
-        Background = (Brush)FindResource("SurfaceBrush"),
+        Background = Find("SurfaceBrush"),
         Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
     };
 
     private TextBlock CreateText(string text, string brush) => new()
     {
         Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 23, Margin = new Thickness(0, 12, 0, 0),
-        Foreground = (Brush)FindResource(brush),
+        Foreground = Find(brush),
     };
 
     private Button CreateButton(string text, Action click)
@@ -576,7 +578,7 @@ internal sealed partial class ChatWindow : SideWindow
             _window = window;
             _talk = talk;
             talk.Panel.Children.Add(Panel);
-            var muted = (Brush)window.FindResource("MutedBrush");
+            var muted = Find("MutedBrush");
             Panel.Children.Add(_done);
 
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -617,8 +619,8 @@ internal sealed partial class ChatWindow : SideWindow
         private void AddDone(string text)
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 3) };
-            line.Children.Add(new TextBlock { Text = "✓", Width = 16, TextAlignment = TextAlignment.Center, FontSize = 15, Foreground = (Brush)_window.FindResource("AccentBrush") });
-            line.Children.Add(new TextBlock { Text = text, FontSize = 15, Margin = new Thickness(10, 0, 0, 0), Foreground = (Brush)_window.FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
+            line.Children.Add(new TextBlock { Text = "✓", Width = 16, TextAlignment = TextAlignment.Center, FontSize = 15, Foreground = Find("AccentBrush") });
+            line.Children.Add(new TextBlock { Text = text, FontSize = 15, Margin = new Thickness(10, 0, 0, 0), Foreground = Find("MutedBrush"), TextWrapping = TextWrapping.Wrap });
             _done.Children.Add(line);
             if (_window._talk == _talk)
                 _window.Scroller.ScrollToBottom();

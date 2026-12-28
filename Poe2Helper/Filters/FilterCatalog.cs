@@ -27,6 +27,6 @@ internal sealed record FilterCatalog(
 
     public string? FindPicture(FilterKind kind, string key) =>
         Pictures.TryGetValue(kind.ToString(), out var pictures) && pictures.TryGetValue(key, out var path)
-            ? $"{IconStore.PictureUrl}{path}.webp"
+            ? IconStore.PictureAt(path)
             : null;
 }

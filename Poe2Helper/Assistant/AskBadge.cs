@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Assistant;
 
@@ -37,10 +38,8 @@ internal sealed class AskBadge : Border
     // Zugeklappt braucht die Anzeige damit keine Breite mehr
     private static readonly Thickness GoneMargin = new(-(RingSize / 2 + 4), 0, -(RingSize / 2 + 4), 0);
     private static readonly Color AreaColor = Color.FromArgb(0x99, 0x26, 0x2A, 0x2E);
-    private static readonly Brush FailedBrush = CreateBrush(Color.FromRgb(0xF0, 0x7F, 0x73));
     private static readonly Brush TrackBrush = CreateBrush(Color.FromArgb(0x38, 0xEE, 0xEB, 0xE4));
     private static readonly Brush HeadBrush = CreateBrush(Color.FromRgb(0xFF, 0xF3, 0xD2));
-    private static readonly Brush MarkInk = CreateBrush(Color.FromRgb(0x23, 0x27, 0x2A));
 
     private readonly Grid _ring = new() { Width = RingSize, Height = RingSize };
     private readonly ArcSegment _arc = new() { Size = new Size(Radius, Radius), SweepDirection = SweepDirection.Clockwise };
@@ -83,9 +82,7 @@ internal sealed class AskBadge : Border
             Stroke = Find("AccentBrush"), StrokeThickness = Stroke,
             Data = new PathGeometry([new PathFigure(new Point(Center, Center - Radius), [_arc], false)]),
         };
-        var image = new Image { Width = PictureSize, Height = PictureSize, Source = picture };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        _ring.Children.Add(image);
+        _ring.Children.Add(CreateImage(picture, PictureSize, PictureSize));
         _ring.Children.Add(CreateRing(TrackBrush, 3));
         _ring.Children.Add(_line);
         _ring.Children.Add(new Canvas { Children = { _head } });
@@ -187,12 +184,12 @@ internal sealed class AskBadge : Border
     private void ShowMark()
     {
         _hasMark = true;
-        var ink = Progress.State == AskState.Answered ? Find("AccentBrush") : FailedBrush;
+        var ink = Progress.State == AskState.Answered ? Find("AccentBrush") : Find("DangerBrush");
         _line.Visibility = _head.Visibility = Visibility.Collapsed;
         _ring.Children.Add(CreateRing(ink, Stroke));
         var mark = new Path
         {
-            Stroke = MarkInk, StrokeThickness = 2.4,
+            Stroke = Find("OnAccentBrush"), StrokeThickness = 2.4,
             Data = Geometry.Parse(Progress.State == AskState.Answered ? "M5.5,10.3 L8.7,13.5 L14.6,7" : "M10,4.8 V11 M10,13.4 V15.4"),
         };
         var size = new ScaleTransform();
@@ -243,8 +240,6 @@ internal sealed class AskBadge : Border
     {
         Width = 2 * Radius + thickness, Height = 2 * Radius + thickness, Stroke = ink, StrokeThickness = thickness,
     };
-
-    private static Brush Find(string key) => (Brush)Application.Current.FindResource(key);
 
     private static SolidColorBrush CreateBrush(Color color)
     {

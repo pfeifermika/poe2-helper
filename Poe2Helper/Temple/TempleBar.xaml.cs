@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper.Temple;
 
@@ -50,7 +51,7 @@ internal sealed partial class TempleBar : SideWindow
     // „Layout“ gibt es erst, wenn ein Code eingefügt ist
     public void ShowGoal()
     {
-        _buttons[LayoutGoal].Visibility = _settings.TempleLayout is null ? Visibility.Collapsed : Visibility.Visible;
+        _buttons[LayoutGoal].Visibility = VisibleWhen(_settings.TempleLayout is not null);
         if (_buttons.TryGetValue(_settings.TempleGoal, out var button))
             button.IsChecked = true;
     }
@@ -58,8 +59,8 @@ internal sealed partial class TempleBar : SideWindow
     public void ShowStatus(string? text, bool isWarning = false)
     {
         Status.Text = text ?? "";
-        Status.Foreground = (Brush)FindResource(isWarning ? "ErrorBrush" : "MutedBrush");
-        Status.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        Status.Foreground = Find(isWarning ? "ErrorBrush" : "MutedBrush");
+        Status.Visibility = VisibleWhen(text is not null);
     }
 
     private void OnPasteClick(object sender, RoutedEventArgs e) => PasteRequested?.Invoke();

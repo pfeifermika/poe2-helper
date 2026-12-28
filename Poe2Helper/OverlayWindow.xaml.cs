@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using static Poe2Helper.Ui;
 
 namespace Poe2Helper;
 
@@ -77,9 +78,9 @@ internal sealed partial class OverlayWindow : SideWindow
     public void FitPage(OverlayPage page) => page.SetPageWidth(Width - Frame);
 
     public void SetPageVisible(PageKind kind, bool isVisible) =>
-        _buttons[kind].Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
+        _buttons[kind].Visibility = VisibleWhen(isVisible);
 
-    public void ShowAnswerMark(bool isShown) => AnswerMark.Visibility = isShown ? Visibility.Visible : Visibility.Collapsed;
+    public void ShowAnswerMark(bool isShown) => AnswerMark.Visibility = VisibleWhen(isShown);
 
     public void ShowPage(PageKind kind, OverlayPage page)
     {
@@ -101,7 +102,7 @@ internal sealed partial class OverlayWindow : SideWindow
     private void ShowSubHeader()
     {
         SubArea.Child = _page?.SubHeader;
-        SubArea.Visibility = SubArea.Child is null ? Visibility.Collapsed : Visibility.Visible;
+        SubArea.Visibility = VisibleWhen(SubArea.Child is not null);
     }
 
     public void ReturnToGame()
