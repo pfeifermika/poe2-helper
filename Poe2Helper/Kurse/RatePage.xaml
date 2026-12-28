@@ -163,8 +163,6 @@
 
         <Border DockPanel.Dock="Bottom" MinHeight="48" Padding="22,6,9,6" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
             <DockPanel>
-                <Button x:Name="AllItems" DockPanel.Dock="Right" Padding="12,4" FontSize="16"
-                        Style="{StaticResource PlainButton}" Click="OnAllItemsClick" />
                 <Button x:Name="Star" DockPanel.Dock="Right" Padding="12,4" FontSize="16"
                         Style="{StaticResource PlainButton}" Click="OnStarClick">
                     <StackPanel Orientation="Horizontal">
@@ -189,21 +187,17 @@
         </Border>
 
         <ScrollViewer x:Name="FavoritesArea" DockPanel.Dock="Top" MaxHeight="224" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <Grid Margin="14,12">
-                <TextBlock x:Name="NoFavorites" Text="Keine Favoriten" Height="24" Margin="4,20" HorizontalAlignment="Center"
-                           Foreground="{StaticResource MutedBrush}" />
-                <ItemsControl x:Name="Favorites" Focusable="False"
-                              PreviewMouseLeftButtonDown="OnFavoriteMouseDown"
-                              PreviewMouseMove="OnFavoriteMouseMove"
-                              PreviewMouseLeftButtonUp="OnFavoriteMouseUp"
-                              LostMouseCapture="OnFavoriteCaptureLost">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-            </Grid>
+            <ItemsControl x:Name="Favorites" Margin="14,12" Focusable="False"
+                          PreviewMouseLeftButtonDown="OnFavoriteMouseDown"
+                          PreviewMouseMove="OnFavoriteMouseMove"
+                          PreviewMouseLeftButtonUp="OnFavoriteMouseUp"
+                          LostMouseCapture="OnFavoriteCaptureLost">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
         </ScrollViewer>
 
         <Grid x:Name="Answer" DockPanel.Dock="Top" Margin="22,18,22,20">

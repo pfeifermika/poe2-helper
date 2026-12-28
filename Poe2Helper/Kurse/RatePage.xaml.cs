@@ -26,10 +26,11 @@ internal sealed partial class RatePage : OverlayPage
     private ItemList? _items;
     private Query? _query;
     private ObservableCollection<object> _rows = [];
+    // Alle Items, bis neue Kurse da sind
+    private ObservableCollection<object>? _allRows;
     private ExchangeItem? _selected;
     private Favorite? _starred;
     private int _firstVisible;
-    private bool _showAll;
     private FavoriteView? _pressed;
     private Point _pressedAt;
     private bool _dragging;
@@ -57,7 +58,6 @@ internal sealed partial class RatePage : OverlayPage
     protected override void OnOpened()
     {
         _selected = null;
-        _showAll = false;
         Input.Clear();
         AskButton.Visibility = VisibleWhen(ClaudeCode.Find() is not null);
         ShowItems(scrollToTop: true);
@@ -79,6 +79,7 @@ internal sealed partial class RatePage : OverlayPage
     private void Reload()
     {
         _items = _service.Items;
+        _allRows = null;
         ShowFavorites();
         ShowItems(scrollToTop: false);
         ShowStatus();
@@ -99,7 +100,6 @@ internal sealed partial class RatePage : OverlayPage
                     CreateAmount(fromNumber, from), CreateAmount(toNumber, to)));
             }
         }
-        NoFavorites.Visibility = VisibleWhen(_items is not null && _favorites.Count == 0);
     }
 
     // Die kleinere Seite ist immer 1
@@ -115,11 +115,12 @@ internal sealed partial class RatePage : OverlayPage
         // Nach neuen Kursen ist dasselbe Item ein neues Objekt
         _selected = _query?.Matches.FirstOrDefault(i => i.Id == _selected?.Id) ?? _query?.Matches[0];
 
-        var listsAll = _showAll && !searching;
-        if (_query is { } query)
+        if (!searching)
+            _rows = _allRows ??= new ObservableCollection<object>(AllRows());
+        else if (_query is { } query)
             _rows = new ObservableCollection<object>(query.Matches.Where(i => i != _selected).Select(i => CreateRow(i, query)));
         else
-            _rows = listsAll ? new ObservableCollection<object>(AllRows()) : [];
+            _rows = [];
 
         Rows.ItemsSource = _rows;
         if (scrollToTop && _rows.Count > 0)
@@ -129,13 +130,11 @@ internal sealed partial class RatePage : OverlayPage
         }
 
         Placeholder.Visibility = VisibleWhen(Input.Text.Length == 0);
-        FavoritesArea.Visibility = VisibleWhen(_items is not null && !searching && !_showAll);
+        FavoritesArea.Visibility = VisibleWhen(_favorites.Count > 0 && !searching);
         RowsArea.Visibility = VisibleWhen(_rows.Count > 0);
-        Heading.Visibility = VisibleWhen(listsAll);
-        AllItems.Visibility = VisibleWhen(!searching && _items?.Categories.Count > 0);
-        AllItems.Content = _showAll ? "Favoriten" : "Alle Items";
+        Heading.Visibility = VisibleWhen(!searching);
         ShowHeading();
-        ShowMessage(unknown, listsAll);
+        ShowMessage(unknown);
         if (queries.Count > 1 && unknown is null)
             ShowSum(queries);
         else
@@ -181,7 +180,7 @@ internal sealed partial class RatePage : OverlayPage
         _ => unique.BaseType,
     };
 
-    private void ShowMessage(Query? unknown, bool listsAll)
+    private void ShowMessage(Query? unknown)
     {
         var text = "";
         if (_items is null)
@@ -195,7 +194,7 @@ internal sealed partial class RatePage : OverlayPage
         {
             text = $"Kein Item für „{unknown.Text}“";
         }
-        else if (listsAll && _rows.Count == 0)
+        else if (Input.Text.Trim().Length == 0 && _rows.Count == 0)
         {
             text = "Keine Kurse";
         }
@@ -362,13 +361,6 @@ internal sealed partial class RatePage : OverlayPage
     private void OnInputMouseDown(object sender, MouseButtonEventArgs e) => TypeInto(Input);
 
     private void OnAskClick(object sender, RoutedEventArgs e) => AskRequested?.Invoke();
-
-    private void OnAllItemsClick(object sender, RoutedEventArgs e)
-    {
-        _showAll = !_showAll;
-        ShowItems(scrollToTop: true);
-        KeepTyping();
-    }
 
     private void OnRowsScrolled(object sender, ScrollChangedEventArgs e)
     {
