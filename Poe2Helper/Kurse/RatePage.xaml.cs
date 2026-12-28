@@ -78,7 +78,7 @@ internal sealed partial class RatePage : OverlayPage
 
     private void Reload()
     {
-        _items = _service.Rates is { } rates ? new ItemList(rates, _service.Catalog, _service.Uniques?.Prices) : null;
+        _items = _service.Items;
         ShowFavorites();
         ShowItems(scrollToTop: false);
         ShowStatus();

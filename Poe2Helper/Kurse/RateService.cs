@@ -24,6 +24,9 @@ internal sealed class RateService : IDisposable
     private DateTimeOffset _nextAttempt;
     private bool _running;
     private bool _runAgain;
+    private BuiltList? _built;
+
+    private sealed record BuiltList(RateTable Rates, Catalog Catalog, UniqueTable? Uniques, ItemList Items);
 
     public event Action? Changed;
 
@@ -33,6 +36,20 @@ internal sealed class RateService : IDisposable
     public bool IsLoading { get; private set; }
     public bool HasFailed { get; private set; }
     public DateTimeOffset? BlockedUntil { get; private set; }
+
+    // Kurse, Katalog und Uniques werden nie verändert, nur ersetzt. Erst dann ist eine neue Liste nötig.
+    public ItemList? Items
+    {
+        get
+        {
+            if (Rates is not { } rates)
+                return null;
+            var (catalog, uniques) = (Catalog, Uniques);
+            if (_built is not { } built || built.Rates != rates || !ReferenceEquals(built.Catalog, catalog) || built.Uniques != uniques)
+                _built = built = new BuiltList(rates, catalog, uniques, new ItemList(rates, catalog, uniques?.Prices));
+            return built.Items;
+        }
+    }
 
     // Wann die App zuletzt neue Kurse gespeichert hat
     public static DateTime SavedAt => new[] { RatesFile, UniquesFile }.Max(file => Storage.ChangedAt(file));

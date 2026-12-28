@@ -29,11 +29,9 @@ internal sealed class GeneralTools(CraftingData data)
         [Description("price (highest first), cheap (lowest first) or traded (most traded first)")] string sort = "price",
         [Description("How many items, at most 100")] int limit = 30)
     {
-        var market = data.Market;
-        if (market.Rates is not { } rates)
+        if (data.Market.Items is not { Rates: var rates } list)
             return NoRates;
 
-        var list = new ItemList(rates, market.Catalog, market.Uniques?.Prices);
         var found = list.Categories
             .Where(entry => string.IsNullOrWhiteSpace(category) || entry.Category.Equals(category.Trim(), StringComparison.OrdinalIgnoreCase))
             .SelectMany(entry => entry.Items)
@@ -80,11 +78,9 @@ internal sealed class GeneralTools(CraftingData data)
         [Description("Exact item names as in market, at most 5. For uniques with several base types: Name|Base Type")] string[] items,
         CancellationToken token)
     {
-        var market = data.Market;
-        if (market.Rates is not { } rates)
+        if (data.Market.Items is not { Rates: var rates } list)
             return NoRates;
 
-        var list = new ItemList(rates, market.Catalog, market.Uniques?.Prices);
         var all = list.Categories.SelectMany(entry => entry.Items).ToList();
         var results = new List<object>();
         foreach (var name in items.Take(MostHistories))

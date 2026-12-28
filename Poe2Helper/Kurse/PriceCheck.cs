@@ -26,7 +26,7 @@ internal sealed class PriceCheck(RateService service)
 
     public ItemPrice? FindOnExchange(string name, int stack)
     {
-        if (service.Rates is not { } rates || new ItemList(rates, service.Catalog).FindByName(name) is not { } item)
+        if (service.Items is not { Rates: var rates } list || list.FindByName(name) is not { } item)
             return null;
 
         return new ItemPrice(TierOf(rates.UnitFor(item.Price.Exalted)), Worth(1), stack, stack > 1 ? Worth(stack) : null);
@@ -41,10 +41,9 @@ internal sealed class PriceCheck(RateService service)
     // Der Name kommt aus der Texterkennung und kann kleine Fehler haben
     public Reward? FindReward(string name, int count)
     {
-        if (service.Rates is not { } rates || count < 1)
+        if (service.Items is not { Rates: var rates } list || count < 1)
             return null;
 
-        var list = new ItemList(rates, service.Catalog);
         var isKnownName = service.Catalog.Names.Values.Contains(name, StringComparer.OrdinalIgnoreCase);
         if ((isKnownName ? list.FindByName(name) : list.FindSimilar(name)) is not { } item)
             return null;
@@ -58,7 +57,7 @@ internal sealed class PriceCheck(RateService service)
     // Für Namen, zu denen FindReward nichts findet
     public MissingPrice WhyMissing(string name)
     {
-        if (service.Rates is not { } rates)
+        if (service.Items is not { } list)
             return MissingPrice.Unread;
 
         var hasLevel = name.Contains(LevelStart, StringComparison.OrdinalIgnoreCase);
@@ -73,17 +72,15 @@ internal sealed class PriceCheck(RateService service)
             return MissingPrice.DependsOnLevel;
 
         // Mit Preis passen hier mehrere Namen gleich gut
-        var list = new ItemList(rates, service.Catalog);
         return closest.Any(known => list.FindByName(known) is not null) ? MissingPrice.Unread : MissingPrice.Untraded;
     }
 
     // Preis je Liste zusammen, null wenn davon einer fehlt
     public IReadOnlyList<UnitAmount?> FindTotals(IEnumerable<IReadOnlyList<string>> lists)
     {
-        if (service.Rates is not { } rates)
+        if (service.Items is not { Rates: var rates } all)
             return lists.Select(_ => (UnitAmount?)null).ToList();
 
-        var all = new ItemList(rates, service.Catalog);
         return lists.Select(Total).ToList();
 
         UnitAmount? Total(IReadOnlyList<string> names)
@@ -98,15 +95,13 @@ internal sealed class PriceCheck(RateService service)
     }
 
     // Zum Vergleichen und Zusammenzählen über Einheiten hinweg
-    public double? FindExalted(string name) =>
-        service.Rates is { } rates && new ItemList(rates, service.Catalog).FindByName(name) is { } item ? item.Price.Exalted : null;
+    public double? FindExalted(string name) => service.Items?.FindByName(name)?.Price.Exalted;
 
     // Namen ohne Preis fehlen
     public IReadOnlyDictionary<string, double> FindAllExalted(IEnumerable<string> names)
     {
-        if (service.Rates is not { } rates)
+        if (service.Items is not { } all)
             return new Dictionary<string, double>();
-        var all = new ItemList(rates, service.Catalog);
         return names.Select(name => (Name: name, Item: all.FindByName(name))).Where(entry => entry.Item is not null)
             .ToDictionary(entry => entry.Name, entry => entry.Item!.Price.Exalted);
     }
