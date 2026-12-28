@@ -441,17 +441,13 @@ internal sealed partial class RatePage : OverlayPage
         KeepTyping();
     }
 
-    private FavoriteView? FavoriteAt(Point position)
+    // Über einer Zahl trifft die Maus den Run im Text, der ist kein FrameworkElement
+    private FavoriteView? FavoriteAt(Point position) => Favorites.InputHitTest(position) switch
     {
-        var element = Favorites.InputHitTest(position) as DependencyObject;
-        while (element is not null && element != Favorites)
-        {
-            if (element is FrameworkElement { DataContext: FavoriteView view })
-                return view;
-            element = VisualTreeHelper.GetParent(element);
-        }
-        return null;
-    }
+        FrameworkElement { DataContext: FavoriteView view } => view,
+        FrameworkContentElement { DataContext: FavoriteView view } => view,
+        _ => null,
+    };
 
     public override bool HandleKey(Key key)
     {
