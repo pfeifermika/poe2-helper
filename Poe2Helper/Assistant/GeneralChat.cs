@@ -3,7 +3,7 @@ using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Assistant;
 
-// Gespräch über alles im Spiel, geöffnet aus dem Kurs-Fenster. Bleibt offen, bis der Nutzer es schließt.
+// Gespräch über alles im Spiel, geöffnet von der Seite „Kurse“. Bleibt offen, bis der Nutzer es schließt.
 internal sealed class GeneralChat : IDisposable
 {
     private const string FileName = "claude-gespraech.json";
@@ -30,7 +30,7 @@ internal sealed class GeneralChat : IDisposable
 
     public bool IsWindow(IntPtr window) => _window.IsHandle(window);
 
-    // Das Kurs-Fenster ist dabei vorne, nicht das Spiel
+    // Beim Tippen in der Suche ist das Overlay vorne, nicht das Spiel
     public void Open()
     {
         if (GameWindow.Find() is not { } game)

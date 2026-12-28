@@ -1,24 +1,19 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
 using Poe2Helper.Assistant;
 
 namespace Poe2Helper.Kurse;
 
-internal sealed partial class RateWindow : Window
+// Seite „Kurse“ im Overlay.
+internal sealed partial class RatePage : OverlayPage
 {
-    private const double FullHeight = 840;
-    private const double RowHeight = 46;
+    // Darunter passen nur zwei Favoriten nebeneinander
+    private const double WideWidth = 698;
     private const double ScrollBarWidth = 10;
-    private const double MaxRowsHeight = 460;
-    // Alles außer der Liste
-    private const double FixedHeight = 320;
     private const double SmallestOther = 0.1;
     private const double DragDistance = 6;
 
@@ -32,79 +27,52 @@ internal sealed partial class RateWindow : Window
     private ObservableCollection<object> _rows = [];
     private ExchangeItem? _selected;
     private Favorite? _starred;
-    private double _maxRowsHeight = MaxRowsHeight;
     private int _firstVisible;
     private bool _showAll;
-    private IntPtr _previousWindow;
     private FavoriteView? _pressed;
     private Point _pressedAt;
     private bool _dragging;
 
-    public event Action? SettingsRequested;
     public event Action? AskRequested;
 
-    public RateWindow(RateService service, AppSettings settings)
+    public override TextBox FirstField => Input;
+
+    public RatePage(RateService service, AppSettings settings)
     {
         InitializeComponent();
         _service = service;
         _settings = settings;
         Favorites.ItemsSource = _favorites;
+        FitFavorites();
         _service.Changed += Reload;
         Reload();
     }
 
-    public void Toggle()
-    {
-        if (IsVisible)
-            CloseOverlay();
-        else
-            OpenOverlay();
-    }
+    protected override void OnPageWidthChanged() => FitFavorites();
 
-    private void OpenOverlay()
+    // Tag nennt die Zahl der Spalten
+    private void FitFavorites() => Favorites.Tag = PageWidth < WideWidth ? 2 : 3;
+
+    protected override void OnOpened()
     {
-        _previousWindow = GetForegroundWindow();
         _selected = null;
         _showAll = false;
         Input.Clear();
         AskButton.Visibility = VisibleIf(ClaudeCode.Find() is not null);
-        CenterOnScreenOf(_previousWindow);
         ShowItems(scrollToTop: true);
-        Show();
-        Activate();
-        Input.Focus();
+    }
+
+    // Wer die Tastatur zurück ans Spiel gegeben hat, bekommt sie nur durch einen Klick in die Suche wieder her
+    private void KeepTyping()
+    {
+        if (Window.GetWindow(this) is { IsActive: true })
+            Input.Focus();
     }
 
     public void ShowTalk(TalkState state)
     {
         TalkMark.Visibility = VisibleIf(state.HasMark());
         AskLabel.Text = state.Label();
-    }
-
-    private void CloseOverlay()
-    {
-        var wasActive = IsActive;
-        Hide();
-        if (wasActive && _previousWindow != IntPtr.Zero)
-            SetForegroundWindow(_previousWindow);
-    }
-
-    private void CenterOnScreenOf(IntPtr window)
-    {
-        var handle = new WindowInteropHelper(this).EnsureHandle();
-        var screen = System.Windows.Forms.Screen.FromHandle(window).Bounds;
-
-        // Erst auf den Bildschirm setzen, damit dessen Skalierung gilt
-        MoveTo(screen.Left, screen.Top);
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var height = Math.Min(FullHeight, screen.Height / dpi.DpiScaleY);
-        _maxRowsHeight = Math.Clamp(height - FixedHeight, RowHeight, MaxRowsHeight);
-        // Das Fenster wächst nach unten, die Suchzeile bleibt an ihrem Platz
-        MoveTo(
-            screen.Left + (int)((screen.Width - Width * dpi.DpiScaleX) / 2),
-            screen.Top + (int)((screen.Height - height * dpi.DpiScaleY) / 2));
-
-        void MoveTo(int x, int y) => WindowPosition.Move(handle, x, y);
     }
 
     private void Reload()
@@ -152,11 +120,7 @@ internal sealed partial class RateWindow : Window
         else
             _rows = listsAll ? new ObservableCollection<object>(AllRows()) : [];
 
-        var fits = !listsAll && _rows.Count * RowHeight <= _maxRowsHeight;
         Rows.ItemsSource = _rows;
-        Rows.Height = fits ? double.NaN : _maxRowsHeight;
-        Rows.Padding = new Thickness(0, 0, fits ? ScrollBarWidth : 0, 0);
-        ScrollViewer.SetVerticalScrollBarVisibility(Rows, fits ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Visible);
         if (scrollToTop && _rows.Count > 0)
         {
             _firstVisible = 0;
@@ -393,24 +357,25 @@ internal sealed partial class RateWindow : Window
             }
             Select(row.Item);
         }
-        Input.Focus();
+        KeepTyping();
     }
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+    private void OnInputMouseDown(object sender, MouseButtonEventArgs e) => TypeInto(Input);
 
-    // Das Gespräch nimmt den Fokus, damit schließt sich dieses Fenster
     private void OnAskClick(object sender, RoutedEventArgs e) => AskRequested?.Invoke();
 
     private void OnAllItemsClick(object sender, RoutedEventArgs e)
     {
         _showAll = !_showAll;
         ShowItems(scrollToTop: true);
-        Input.Focus();
+        KeepTyping();
     }
 
     private void OnRowsScrolled(object sender, ScrollChangedEventArgs e)
     {
         _firstVisible = (int)e.VerticalOffset;
+        // Ohne Scrollbalken enden die Zeilen an derselben Kante
+        Rows.Padding = new Thickness(0, 0, e.ExtentHeight > e.ViewportHeight ? 0 : ScrollBarWidth, 0);
         ShowHeading();
     }
 
@@ -427,7 +392,7 @@ internal sealed partial class RateWindow : Window
         _settings.Save();
         ShowFavorites();
         ShowStar(favorite);
-        Input.Focus();
+        KeepTyping();
     }
 
     private void OnFavoriteClick(object sender, RoutedEventArgs e)
@@ -435,7 +400,7 @@ internal sealed partial class RateWindow : Window
         if (((FrameworkElement)sender).DataContext is not FavoriteView view)
             return;
         Input.Text = view.Name;
-        Input.Focus();
+        KeepTyping();
         Input.SelectAll();
     }
 
@@ -482,7 +447,7 @@ internal sealed partial class RateWindow : Window
         var visible = _favorites.Select(f => f.Favorite).ToList();
         _settings.Favorites = [.. visible, .. _settings.Favorites.Except(visible)];
         _settings.Save();
-        Input.Focus();
+        KeepTyping();
     }
 
     private FavoriteView? FavoriteAt(Point position)
@@ -497,54 +462,11 @@ internal sealed partial class RateWindow : Window
         return null;
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    public override bool HandleKey(Key key)
     {
-        switch (e.Key)
-        {
-            case Key.Escape:
-                CloseOverlay();
-                e.Handled = true;
-                break;
-            case Key.Down or Key.Up:
-                MoveSelection(e.Key == Key.Down ? 1 : -1);
-                e.Handled = true;
-                break;
-            default:
-                SuppressAltMenu(e);
-                break;
-        }
-        base.OnPreviewKeyDown(e);
+        if (key is not (Key.Down or Key.Up))
+            return false;
+        MoveSelection(key == Key.Down ? 1 : -1);
+        return true;
     }
-
-    protected override void OnPreviewKeyUp(KeyEventArgs e)
-    {
-        SuppressAltMenu(e);
-        base.OnPreviewKeyUp(e);
-    }
-
-    // Sonst schluckt das Fenstermenü nach einem Hotkey mit Alt die nächste Taste
-    private static void SuppressAltMenu(KeyEventArgs e)
-    {
-        if (e.Key == Key.System && e.SystemKey is Key.LeftAlt or Key.RightAlt)
-            e.Handled = true;
-    }
-
-    protected override void OnDeactivated(EventArgs e)
-    {
-        base.OnDeactivated(e);
-        Hide();
-    }
-
-    protected override void OnClosing(CancelEventArgs e)
-    {
-        e.Cancel = true;
-        Dispatcher.BeginInvoke((Action)CloseOverlay);
-        base.OnClosing(e);
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr window);
 }

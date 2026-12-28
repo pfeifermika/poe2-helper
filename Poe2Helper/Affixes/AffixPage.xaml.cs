@@ -11,21 +11,15 @@ using Poe2Helper.Kurse;
 
 namespace Poe2Helper.Affixes;
 
-// Steht zwischen Stash und Inventar.
-internal sealed partial class AffixWindow : SideWindow
+// Seite „Crafting“: Mods eines Items, gewünschte Mods und was jeder Orb bringt.
+internal sealed partial class AffixPage : OverlayPage
 {
-    private const double FullWidth = 560;
-    private const double FullHeight = 860;
-    private const double SmallestWidth = 500;
-    private const double SmallestHeight = 420;
     private const double SmallestOrbWidth = 94;
-    private const double ScreenMargin = 40;
     private const double WidestTab = 200;
     private const double TabGap = 2;
     // Darunter steht im Tab nur noch das Bild
-    private const double SmallestNamedTab = 104;
-    // Platz für Zahnrad, X und Ränder
-    private const double TabRowMargin = 94;
+    private const double SmallestNamedTab = 125;
+    private const double TabRowMargin = 10;
 
     private static readonly TimeSpan AgeInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan NoteTime = TimeSpan.FromSeconds(3);
@@ -43,9 +37,6 @@ internal sealed partial class AffixWindow : SideWindow
     // Ohne offenen Tab ein leerer
     private ItemTab _tab = new();
     private int _oldTabs;
-    private double _height = FullHeight;
-    private double _maxWidth = FullWidth;
-    private double _maxHeight = FullHeight;
 
     public event Action<ItemTab>? TabChosen;
 
@@ -55,24 +46,18 @@ internal sealed partial class AffixWindow : SideWindow
 
     public event Action? AnswerRequested;
 
-    public event Action? SettingsRequested;
-
     // Ein gewünschter Mod oder ein Kreuz hat sich geändert
     public event Action? WishesChanged;
 
     private Dictionary<string, int> Wanted => _tab.Notes.Wanted;
 
-    protected override WindowOffset? SavedPosition
-    {
-        get => _settings.AffixPosition;
-        set => _settings.Change(() => _settings.AffixPosition = value);
-    }
+    private double TabWidth => Math.Min(WidestTab, (PageWidth - TabRowMargin) / Math.Max(1, _tabs.Count) - TabGap);
 
-    private double TabWidth => Math.Min(WidestTab, (Width - TabRowMargin) / Math.Max(1, _tabs.Count) - TabGap);
-
-    public AffixWindow(PriceCheck prices, AppSettings settings, CheckKey key)
+    public AffixPage(PriceCheck prices, AppSettings settings, CheckKey key)
     {
         InitializeComponent();
+        // Die Tabs stehen in der zweiten Zeile des Overlays
+        Layout.Children.Remove(TabRow);
         _prices = prices;
         _settings = settings;
         _key = key;
@@ -90,18 +75,8 @@ internal sealed partial class AffixWindow : SideWindow
         };
     }
 
-    protected override WindowOffset GetDefaultPosition(System.Drawing.Rectangle game, double scale) =>
-        new((int)(game.Width - Width * scale) / 2, (int)(game.Height - _height * scale) / 2);
-
-    protected override void Fit(System.Drawing.Rectangle game, double scale)
+    protected override void OnPageWidthChanged()
     {
-        _maxWidth = Math.Max(SmallestWidth, game.Width / scale - ScreenMargin);
-        _maxHeight = Math.Max(SmallestHeight, game.Height / scale - ScreenMargin);
-        var size = _settings.AffixSize;
-        Width = Math.Clamp(size?.Width ?? FullWidth, SmallestWidth, _maxWidth);
-        _height = Math.Clamp(size?.Height ?? FullHeight, SmallestHeight, _maxHeight);
-        if (!double.IsNaN(Body.Height))
-            Body.Height = _height;
         OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
         ShowTabRow();
     }
@@ -110,30 +85,19 @@ internal sealed partial class AffixWindow : SideWindow
     private void FitName()
     {
         double needed = 0;
+        HeaderTitle.Margin = new Thickness(0, 0, 12, 0);
+        // Sonst misst WPF den Knopf nach einer neuen Beschriftung nicht neu
+        Header.UpdateLayout();
         foreach (UIElement part in Header.Children)
         {
             part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             needed += part.DesiredSize.Width;
         }
-        var fits = needed <= Width - Header.Margin.Left - Header.Margin.Right - 2 * Body.BorderThickness.Left;
+        var fits = needed <= PageWidth - Header.Margin.Left - Header.Margin.Right;
         DockPanel.SetDock(HeaderTitle, fits ? Dock.Left : Dock.Bottom);
-        HeaderTitle.Margin = fits ? new Thickness(0, 0, 12, 0) : new Thickness(0, 6, 12, 0);
+        if (!fits)
+            HeaderTitle.Margin = new Thickness(0, 6, 12, 0);
     }
-
-    // Kurz bei Annulment und korrumpierten Items, dann nur in der Breite
-    protected override bool CanResize(bool vertical) => !vertical || !double.IsNaN(Body.Height);
-
-    protected override Size Resize(double width, double height)
-    {
-        Width = Math.Clamp(width, SmallestWidth, _maxWidth);
-        OrbRow.Columns = OrbColumns(OrbRow.Children.Count);
-        ShowTabRow();
-        if (!double.IsNaN(Body.Height))
-            Body.Height = _height = Math.Clamp(height, SmallestHeight, _maxHeight);
-        return new Size(Width, _height);
-    }
-
-    protected override void SaveSize() => _settings.Change(() => _settings.AffixSize = new WindowSize(Width, _height));
 
     // hasOther: Claude hat zu einem Item ohne Tab geantwortet
     public void ShowTalks(bool hasOther)
@@ -175,6 +139,7 @@ internal sealed partial class AffixWindow : SideWindow
         TabRow.Children.Clear();
         foreach (var tab in _tabs)
             TabRow.Children.Add(CreateTab(tab));
+        SetSubHeader(_tabs.Count > 0 ? TabRow : null);
         _oldTabs = _tabs.Count(tab => tab.IsOld);
         if (_tab.Item is { } item)
             ItemName.Text = TabWidth < SmallestNamedTab ? item.Name : item.Base;
@@ -307,7 +272,6 @@ internal sealed partial class AffixWindow : SideWindow
         if (_tab.Item is not { } item)
         {
             Choices.Visibility = ListArea.Visibility = Visibility.Collapsed;
-            Body.Height = double.NaN;
             return;
         }
         ItemLevel.Text = item.Level.ToString();
@@ -350,7 +314,6 @@ internal sealed partial class AffixWindow : SideWindow
         Message.Visibility = VisibleWhen(outcome.Problem is not null);
         Scroller.Visibility = VisibleWhen(Rows.Children.Count > 0);
         ListArea.Visibility = VisibleWhen(!isDone);
-        Body.Height = isDone || item.Lock is not null ? double.NaN : _height;
     }
 
     private void ShowSlots(
@@ -478,7 +441,7 @@ internal sealed partial class AffixWindow : SideWindow
     // Passen nicht alle Orbs in eine Zeile, gleichmäßig auf mehrere verteilen
     private int OrbColumns(int count)
     {
-        var fit = Math.Max(1, (int)((Width - 32) / SmallestOrbWidth));
+        var fit = Math.Max(1, (int)((PageWidth - 32) / SmallestOrbWidth));
         var rows = (int)Math.Ceiling(count / (double)fit);
         return Math.Max(1, (int)Math.Ceiling(count / (double)Math.Max(1, rows)));
     }
@@ -836,12 +799,7 @@ internal sealed partial class AffixWindow : SideWindow
         Refresh();
     }
 
-    // Nur zum Tippen nimmt das Fenster dem Spiel den Fokus
-    private void OnSearchClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        Activate();
-        Search.Focus();
-    }
+    private void OnSearchClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => TypeInto(Search);
 
     // Gewünschte Mods stehen oben, bei ihnen zählen nur die Tiers, die gut genug sind
     private void ShowMods(AffixItem item, IReadOnlyList<ModOdds> mods)
@@ -950,8 +908,6 @@ internal sealed partial class AffixWindow : SideWindow
             Rows.Children.Add(button);
         }
     }
-
-    private void OnSettingsClick(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
 
     private void OnAnswerClick(object sender, RoutedEventArgs e) => AnswerRequested?.Invoke();
 

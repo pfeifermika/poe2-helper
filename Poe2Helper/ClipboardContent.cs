@@ -8,6 +8,9 @@ namespace Poe2Helper;
 // Zwischenablage sichern und zurücklegen, ohne dass die App selbst darauf reagiert
 internal static class ClipboardContent
 {
+    // Das Spiel muss vorher eingefügt haben, sonst landet die alte Zwischenablage in seinem Textfeld
+    private const int PasteWaitMs = 500;
+
     // Text, der nur wegen der App drin liegt, und was der Nutzer davor drin hatte
     private static string? _temporary;
     private static object? _previous;
@@ -30,10 +33,33 @@ internal static class ClipboardContent
         }
     }
 
-    public static void SetTemporary(string text)
+    // Text, den die App gleich ins Spiel einfügt. Danach RestoreAsync aufrufen.
+    public static bool TrySetForPaste(string text)
     {
-        Set(text);
+        if (!TrySave())
+            return false;
+        try
+        {
+            Set(text);
+        }
+        catch (ExternalException)
+        {
+            return false;
+        }
         MarkTemporary(text);
+        return true;
+    }
+
+    public static async Task RestoreAsync(string text)
+    {
+        await Task.Delay(PasteWaitMs);
+        try
+        {
+            Restore(text);
+        }
+        catch (ExternalException)
+        {
+        }
     }
 
     public static void MarkTemporary(string text) => _temporary = text;

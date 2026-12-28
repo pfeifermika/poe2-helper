@@ -36,7 +36,8 @@ internal sealed partial class SettingsWindow : Window
 
     public SettingsWindow(
         AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition, TempleCheck temple,
-        HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys, BuffTimer buffs, OnOffSetting startHint, AppUpdates updates)
+        HotkeySetting overlayKey, OnOffSetting crafting, OnOffSetting filter, HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys,
+        BuffTimer buffs, OnOffSetting startHint, AppUpdates updates)
     {
         InitializeComponent();
         _settings = settings;
@@ -47,7 +48,8 @@ internal sealed partial class SettingsWindow : Window
         var buffRow = new HotkeyRow(buffs.Key) { IsSub = true };
         var rateRow = new HotkeyRow(rateKey, "Öffnen");
         _checkRow = new HotkeyRow(checkKey) { HasSwitchGap = true };
-        _keys = [rateRow, _checkRow, .. hotkeyRows, buffRow];
+        var overlayRow = new HotkeyRow(overlayKey) { HasSwitchGap = true };
+        _keys = [rateRow, _checkRow, overlayRow, .. hotkeyRows, buffRow];
         RateKey.Content = rateRow;
         CheckKeyRow.Content = _checkRow;
         Switches.ItemsSource = new[]
@@ -56,6 +58,12 @@ internal sealed partial class SettingsWindow : Window
             new SwitchRow("Well of Souls", well, IsSub: true),
             new SwitchRow("Expedition", expedition, IsSub: true),
             new SwitchRow("Vaal Temple", temple.OnOff, IsSub: true),
+        };
+        OverlayKeyRow.Content = overlayRow;
+        Pages.ItemsSource = new[]
+        {
+            new SwitchRow("Crafting", crafting, IsSub: true),
+            new SwitchRow("Filter", filter, IsSub: true),
         };
         TempleChoices.ItemsSource = new[]
         {

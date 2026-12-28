@@ -9,7 +9,8 @@ internal sealed class AffixCheck : IDisposable
     private const int MostTabs = 5;
 
     private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
-    private readonly AffixWindow _window;
+    private readonly HelperOverlay _overlay;
+    private readonly AffixPage _page;
     private readonly ChatWindow _chat;
     private readonly AskOverlay _progress;
     private readonly PriceCheck _prices;
@@ -18,82 +19,69 @@ internal sealed class AffixCheck : IDisposable
     private readonly ItemMemory _memory = new();
     private readonly List<ItemTab> _tabs = [];
     private ItemTab? _tab;
-    private bool _isInGame;
-    private bool _isOpen;
     private bool _isChatOpen;
-    private System.Drawing.Rectangle? _game;
 
-    public event Action? SettingsRequested;
+    public OnOffSetting OnOff => _onOff;
 
-    public HotkeySetting Hotkey { get; }
-
-    public AffixCheck(PriceCheck prices, AppSettings settings, CheckKey key, Func<string, bool> isForWell)
+    public AffixCheck(PriceCheck prices, AppSettings settings, CheckKey key, HelperOverlay overlay, Func<string, bool> isForWell)
     {
+        _overlay = overlay;
         _isForWell = isForWell;
         _prices = prices;
-        _window = new AffixWindow(prices, settings, key);
-        _window.CloseRequested += () => SetOpen(false);
-        _window.TabChosen += tab => Choose(tab);
-        _window.TabClosed += CloseTab;
+        _page = new AffixPage(prices, settings, key);
+        _page.Opened += () =>
+        {
+            ShowTabs();
+            if (_tab is not null)
+                SaveItem();
+        };
+        _page.Closed += () => SetChatOpen(false);
+        // Auf den anderen Seiten ist das Gespräch zum Item nur verborgen
+        _page.IsVisibleChanged += (_, _) => UpdateChat();
+        _page.TabChosen += tab => Choose(tab);
+        _page.TabClosed += CloseTab;
         _chat = new ChatWindow(prices, settings, _memory.Save);
         _progress = new AskOverlay(_chat.IsShowing);
         _chat.AskStarted += ShowProgress;
         _chat.CloseRequested += () => SetChatOpen(false);
-        _chat.StepChosen += _window.ShowStep;
-        _window.SettingsRequested += () => SettingsRequested?.Invoke();
+        _chat.StepChosen += _page.ShowStep;
         _chat.TalkChanged += ShowTalks;
-        _window.AskRequested += () => SetChatOpen(true);
-        _window.AnswerRequested += () =>
+        _page.AskRequested += () => SetChatOpen(true);
+        _page.AnswerRequested += () =>
         {
             if (FindAnswer() is { } notes)
                 OpenAnswer(notes);
         };
-        _window.WishesChanged += SaveItem;
+        _page.WishesChanged += SaveItem;
         _onOff = new OnOffSetting(settings.IsAffixesOn, isOn => settings.Change(() => settings.IsAffixesOn = isOn));
         _onOff.Changed += () =>
         {
             if (_onOff.IsOn)
                 return;
-            SetOpen(false);
+            SetChatOpen(false);
             _chat.StopAll();
         };
-        Hotkey = new HotkeySetting("Affixe", settings.AffixHotkey, combo => settings.Change(() => settings.AffixHotkey = combo), _onOff);
-        Hotkey.Pressed += Toggle;
         key.Use(_onOff);
         key.Copied += Check;
         RestoreTabs();
+        overlay.Add(PageKind.Crafting, _page, _onOff);
+        overlay.AnswerOpener = OpenFinished;
         _pools.Start();
     }
 
-    public void Prepare()
-    {
-        if (!_onOff.IsOn)
-            return;
-        ShowTabs();
-        WindowPosition.Prepare(_window);
-    }
-
-    public bool IsWindow(IntPtr window) => _window.IsHandle(window);
+    // Damit das Overlay die Seite schon vor dem ersten Öffnen aufbauen kann
+    public void Prepare() => ShowTabs();
 
     public bool IsChat(IntPtr window) => _chat.IsHandle(window);
 
-    public void SetInGame(bool isInGame)
-    {
-        _isInGame = isInGame;
-        Hotkey.SetActive(isInGame);
-        Update();
-    }
+    public void SetInGame(bool isInGame) => _progress.SetGame(isInGame ? _overlay.Game : null);
 
-    private void Toggle()
+    private bool OpenFinished()
     {
-        if (_progress.Finished is { } notes)
-        {
-            OpenAnswer(notes);
-            return;
-        }
-        // Beim Tippen im Gespräch aus dem Kurs-Fenster ist das Spiel nicht vorne
-        if (_isOpen || GameWindow.FindActive() is not null)
-            SetOpen(!_isOpen);
+        if (!_onOff.IsOn || _progress.Finished is not { } notes)
+            return false;
+        OpenAnswer(notes);
+        return true;
     }
 
     private void Check(string? text)
@@ -105,7 +93,7 @@ internal sealed class AffixCheck : IDisposable
         tab.Notes.Item = new LastItem(text, DateTimeOffset.UtcNow);
         tab.Read(item);
         Choose(tab, isRead: true);
-        SetOpen(true);
+        _overlay.Open(PageKind.Crafting);
     }
 
     // Ein gecraftetes Magic hat unter seinem neuen Namen noch keine Notizen
@@ -115,7 +103,7 @@ internal sealed class AffixCheck : IDisposable
             return same;
         if (_memory.Find(item.TalkKey) is not null)
             return null;
-        if (_isOpen && _tab?.Item?.CanBecome(item) == true)
+        if (_overlay.IsShowing(PageKind.Crafting) && _tab?.Item?.CanBecome(item) == true)
             return _tab;
         // Ein normales Item hat keinen Mod zum Wiedererkennen, das fremde Magic nähme ihm sonst Tab und Gespräch weg
         return _tabs.Where(tab => !tab.Item!.IsNormal && tab.Item.CanBecome(item)).ToList() is [var only] ? only : null;
@@ -145,7 +133,7 @@ internal sealed class AffixCheck : IDisposable
         {
             var oldest = _tabs.OrderBy(other => other.Talk == TalkState.Working).ThenByDescending(other => _memory.RankOf(other.Notes)).First();
             RemoveTab(oldest);
-            _window.ShowNote($"{oldest.Item!.Name} geschlossen");
+            _page.ShowNote($"{oldest.Item!.Name} geschlossen");
         }
         notes.OpenedAt = DateTimeOffset.UtcNow;
         var tab = new ItemTab { Notes = notes };
@@ -188,7 +176,7 @@ internal sealed class AffixCheck : IDisposable
 
     private void ShowTabs(bool isRead = false)
     {
-        _window.ShowTabs(_tabs, _tab, isRead);
+        _page.ShowTabs(_tabs, _tab, isRead);
         ShowTalks();
     }
 
@@ -196,7 +184,9 @@ internal sealed class AffixCheck : IDisposable
     {
         foreach (var tab in _tabs)
             tab.Talk = _chat.StateOf(tab.Notes);
-        _window.ShowTalks(FindAnswer() is not null);
+        var hasOther = FindAnswer() is not null;
+        _page.ShowTalks(hasOther);
+        _overlay.ShowAnswerMark(hasOther || _tabs.Exists(tab => tab.Talk == TalkState.Answered));
     }
 
     // Eine neue Antwort zu einem Item, dessen Tab schon zu ist
@@ -212,14 +202,14 @@ internal sealed class AffixCheck : IDisposable
             answered.Read(item);
         }
         Choose(answered);
-        SetOpen(true);
+        _overlay.Open(PageKind.Crafting);
         SetChatOpen(true);
     }
 
     private void ShowProgress(AskProgress progress)
     {
         if (progress.Notes.Item is { } last && AffixItem.Parse(last.Text, _pools.Catalog) is { } item)
-            _progress.Add(progress, item.Name, _prices.FindPicture(item.Base), Hotkey.Combo.ToString());
+            _progress.Add(progress, item.Name, _prices.FindPicture(item.Base), _overlay.Hotkey.Combo.ToString());
     }
 
     private void SaveItem()
@@ -231,57 +221,26 @@ internal sealed class AffixCheck : IDisposable
         _memory.Save();
     }
 
-    private void SetOpen(bool isOpen)
-    {
-        if (_isOpen == isOpen)
-            return;
-        _isOpen = isOpen;
-        if (isOpen)
-        {
-            ShowTabs();
-            if (_tab is not null)
-                SaveItem();
-        }
-        else
-        {
-            SetChatOpen(false);
-        }
-        Update();
-    }
-
     private void SetChatOpen(bool isOpen)
     {
         _isChatOpen = isOpen;
         // Nach dem Tippen in der Suche ist das Spiel nicht vorne
-        if (isOpen && (GameWindow.FindActive() ?? _game) is { } game)
+        if (isOpen && _overlay.Game is { } game)
             _chat.Open(game);
         else if (!isOpen)
             _chat.CloseTalk();
     }
 
-    private void Update()
+    private void UpdateChat()
     {
-        // Beim Tippen im Gespräch ist das Spiel nicht vorne, die Fenster bleiben aber
-        _game = GameWindow.FindActive() ?? _game;
-        _progress.SetGame(_isInGame ? _game : null);
-        if (_isOpen && _isInGame && _game is { } game)
-        {
-            _window.ShowOver(game);
-            if (_isChatOpen)
-                _chat.ShowOver(game);
-        }
-        else
-        {
-            if (_window.IsVisible)
-                _window.Hide();
-            if (_chat.IsVisible)
-                _chat.Hide();
-        }
+        if (_isChatOpen && _page.IsVisible && _overlay.Game is { } game)
+            _chat.ShowOver(game);
+        else if (_chat.IsVisible)
+            _chat.Hide();
     }
 
     public void Dispose()
     {
-        Hotkey.Dispose();
         _pools.Dispose();
         _chat.StopAll();
     }

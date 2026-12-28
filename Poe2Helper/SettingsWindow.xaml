@@ -262,6 +262,8 @@
                     <StackPanel Style="{StaticResource PageRows}">
                         <ContentControl x:Name="CheckKeyRow" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
                         <ItemsControl x:Name="Switches" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
+                        <ContentControl x:Name="OverlayKeyRow" Focusable="False" ContentTemplate="{StaticResource KeyRow}" />
+                        <ItemsControl x:Name="Pages" Focusable="False" ItemTemplate="{StaticResource SwitchRow}" />
                         <ItemsControl x:Name="Hotkeys" Focusable="False" ItemTemplate="{StaticResource KeyRow}" />
                     </StackPanel>
                 </Border>

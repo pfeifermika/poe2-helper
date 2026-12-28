@@ -17,13 +17,14 @@ internal static class WindowPosition
 
     // Das erste Anzeigen eines Fensters dauert bis zu einer halben Sekunde, jedes weitere rund 50 ms (gemessen).
     // Deshalb kurz nach dem Start der App einmal neben dem Bildschirm.
-    public static void Prepare(Window window)
+    public static void Prepare(Window window, Action whileShown)
     {
         var screen = System.Windows.Forms.SystemInformation.VirtualScreen;
         if (window.IsVisible)
             return;
         Move(new WindowInteropHelper(window).EnsureHandle(), screen.Right + HiddenDistance, screen.Top);
         window.Show();
+        whileShown();
         window.Hide();
     }
 

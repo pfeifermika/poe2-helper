@@ -7,7 +7,7 @@ namespace Poe2Helper;
 internal sealed record KeyCombo(ModifierKeys Modifiers, Key Key)
 {
     public static readonly KeyCombo Default = new(ModifierKeys.Alt, Key.Y);
-    public static readonly KeyCombo AffixDefault = new(ModifierKeys.Alt, Key.X);
+    public static readonly KeyCombo OverlayDefault = new(ModifierKeys.Alt, Key.X);
     public static readonly KeyCombo HideoutDefault = new(ModifierKeys.None, Key.F5);
     public static readonly KeyCombo GenesisDefault = new(ModifierKeys.None, Key.F6);
     public static readonly KeyCombo ManaFlaskDefault = new(ModifierKeys.None, Key.D2);

@@ -92,7 +92,7 @@ internal sealed class CraftingPrompts
         idea: höchstens 15 Wörter, nur wenn danach gefragt ist, sonst null.
         """;
 
-    // Für das Gespräch aus dem Kurs-Fenster
+    // Für das Gespräch von der Seite „Kurse“
     public const string GeneralInstructions = """
         Du beantwortest einem Spieler nebenbei im Spiel Fragen zu Path of Exile 2: Crafting, Currency, Preise, Items, Mods, Builds, Mechaniken.
         Nutze die Werkzeuge von PoE2 Helper und die Websuche. Die Crafting-Regeln stehen unten, crafting_rules brauchst du nicht.

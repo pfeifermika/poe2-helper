@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Poe2Helper.Hideout;
@@ -6,32 +5,12 @@ namespace Poe2Helper.Hideout;
 // Schickt einen Befehl über den Chat des Spiels.
 internal static class Chat
 {
-    // Das Spiel muss vorher eingefügt haben, sonst landet die alte Zwischenablage im Chat
-    private const int RestoreDelayMs = 500;
-
     public static async Task SendAsync(string command)
     {
-        if (!ClipboardContent.TrySave())
+        if (!ClipboardContent.TrySetForPaste(command))
             return;
-        try
-        {
-            ClipboardContent.SetTemporary(command);
-        }
-        catch (ExternalException)
-        {
-            return;
-        }
-
         SendKeys();
-        await Task.Delay(RestoreDelayMs);
-
-        try
-        {
-            ClipboardContent.Restore(command);
-        }
-        catch (ExternalException)
-        {
-        }
+        await ClipboardContent.RestoreAsync(command);
     }
 
     private static void SendKeys() => new KeySequence()

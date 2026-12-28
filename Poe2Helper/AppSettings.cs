@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Poe2Helper.Kurse;
 
 namespace Poe2Helper;
@@ -32,15 +33,21 @@ internal sealed class AppSettings
     public bool HasTempleProgress { get; set; }
     public bool HasAllTemplePoints { get; set; }
     public bool IsAffixesOn { get; set; } = true;
-    public KeyCombo AffixHotkey { get; set; } = KeyCombo.AffixDefault;
-    public WindowOffset? AffixPosition { get; set; }
-    public WindowSize? AffixSize { get; set; }
+    // Taste, Platz und Größe gehörten früher nur dem Affix-Fenster und heißen in der Datei noch so
+    [JsonPropertyName("AffixHotkey")]
+    public KeyCombo OverlayHotkey { get; set; } = KeyCombo.OverlayDefault;
+    [JsonPropertyName("AffixPosition")]
+    public WindowOffset? OverlayPosition { get; set; }
+    [JsonPropertyName("AffixSize")]
+    public WindowSize? OverlaySize { get; set; }
+    public PageKind LastPage { get; set; }
     public HashSet<string> MarkedMods { get; set; } = [];
     // null = Standard von Claude Code
     public string? ClaudeModel { get; set; }
     public WindowOffset? ClaudePosition { get; set; }
     public WindowOffset? GeneralClaudePosition { get; set; }
     public WindowSize? ClaudeSize { get; set; }
+    public bool IsFilterOn { get; set; } = true;
     public bool IsHideoutOn { get; set; } = true;
     public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;
     public bool IsGenesisOn { get; set; } = true;

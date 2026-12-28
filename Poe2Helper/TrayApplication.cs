@@ -3,6 +3,7 @@ using System.Windows.Forms;
 using Poe2Helper.Affixes;
 using Poe2Helper.Buffs;
 using Poe2Helper.Expedition;
+using Poe2Helper.Filters;
 using Poe2Helper.Genesis;
 using Poe2Helper.Hideout;
 using Poe2Helper.ItemCheck;
@@ -14,11 +15,13 @@ namespace Poe2Helper;
 
 internal sealed class TrayApplication : IDisposable
 {
+    private readonly HelperOverlay _overlay;
     private readonly ExchangeRates _exchangeRates;
     private readonly CheckKey _checkKey;
     private readonly ItemChecker _itemChecker;
     private readonly WellCheck _well;
     private readonly AffixCheck _affixes;
+    private readonly FilterTool _filters;
     private readonly TempleCheck _temple;
     private readonly ExpeditionCheck _expedition;
     private readonly HideoutCommand _hideout;
@@ -38,11 +41,13 @@ internal sealed class TrayApplication : IDisposable
     public TrayApplication(AppUpdates updates, Action exit)
     {
         var settings = _settings = AppSettings.Load();
-        _exchangeRates = new ExchangeRates(settings);
+        _overlay = new HelperOverlay(settings);
+        _exchangeRates = new ExchangeRates(settings, _overlay);
         _checkKey = new CheckKey(settings.CheckHotkey, _keyboard, combo => settings.Change(() => settings.CheckHotkey = combo));
         _itemChecker = new ItemChecker(_exchangeRates.Prices, settings, _checkKey);
         _well = new WellCheck(settings, _checkKey);
-        _affixes = new AffixCheck(_exchangeRates.Prices, settings, _checkKey, _well.IsMeant);
+        _affixes = new AffixCheck(_exchangeRates.Prices, settings, _checkKey, _overlay, _well.IsMeant);
+        _filters = new FilterTool(settings, _overlay);
         // Vor Expedition, im Tempel gehört der Blick auf den Bildschirm der Konsole
         _temple = new TempleCheck(settings, _checkKey, _keyboard);
         _expedition = new ExpeditionCheck(_exchangeRates.Prices, settings, _checkKey);
@@ -50,11 +55,10 @@ internal sealed class TrayApplication : IDisposable
         _genesis = new GenesisTree(settings);
         _buffs = new BuffTimer(settings, _keyboard);
         _updates = updates;
-        _hotkeys = [_exchangeRates.Hotkey, _affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
+        _hotkeys = [_overlay.Hotkey, _exchangeRates.Hotkey, _hideout.Hotkey, _genesis.Hotkey];
         _start = new StartOverlay(settings, FindMainKeys, () => _hotkeys.Where(hotkey => hotkey.IsTaken).Select(hotkey => hotkey.Combo).ToList());
 
-        _exchangeRates.SettingsRequested += ShowSettings;
-        _affixes.SettingsRequested += ShowSettings;
+        _overlay.SettingsRequested += ShowSettings;
         _menu.Items.Add(_exchangeRates.MenuItem);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(CreateUpdateItem());
@@ -78,7 +82,7 @@ internal sealed class TrayApplication : IDisposable
         _foreground.Checked += window =>
         {
             // Diese Fenster gehören zum Spiel dazu. Beim Tippen in Suche und Chat und in den Einstellungen ruhen die Tasten, die Fenster bleiben.
-            if (_affixes.IsChat(window) || _affixes.IsWindow(window) || _exchangeRates.IsChat(window)
+            if (_overlay.IsWindow(window) || _affixes.IsChat(window) || _exchangeRates.IsChat(window)
                 || _settingsWindow?.IsOverGame(window) == true)
                 SetInGame(false, keepWindows: true);
             else if (!_genesis.IsWindow(window) && !_temple.IsWindow(window))
@@ -94,7 +98,7 @@ internal sealed class TrayApplication : IDisposable
         if (_state == (isInGame, keepWindows))
             return;
         _state = (isInGame, keepWindows);
-        _exchangeRates.SetInGame(isInGame);
+        _overlay.SetKeys(isInGame);
         _checkKey.SetInGame(isInGame);
         _hideout.Hotkey.SetActive(isInGame);
         _buffs.SetInGame(isInGame);
@@ -104,6 +108,7 @@ internal sealed class TrayApplication : IDisposable
         _genesis.SetInGame(isInGame);
         _temple.SetInGame(isInGame);
         _expedition.SetInGame(isInGame);
+        _overlay.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
         _start.SetInGame(isInGame);
@@ -114,8 +119,7 @@ internal sealed class TrayApplication : IDisposable
     {
         if (_checkKey.IsUsed)
             yield return _checkKey;
-        if (_affixes.Hotkey.OnOff is not { IsOn: false })
-            yield return _affixes.Hotkey;
+        yield return _overlay.Hotkey;
         yield return _exchangeRates.Hotkey;
     }
 
@@ -136,7 +140,7 @@ internal sealed class TrayApplication : IDisposable
     public void PrepareWindows()
     {
         _affixes.Prepare();
-        _exchangeRates.Prepare();
+        _overlay.Prepare();
     }
 
     public void ShowSettings()
@@ -145,7 +149,8 @@ internal sealed class TrayApplication : IDisposable
         {
             _settingsWindow = new SettingsWindow(
                 _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _temple,
-                _exchangeRates.Hotkey, [_affixes.Hotkey, _hideout.Hotkey, _genesis.Hotkey], _buffs, _start.OnOff, _updates);
+                _overlay.Hotkey, _affixes.OnOff, _filters.OnOff, _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey],
+                _buffs, _start.OnOff, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
         _settingsWindow.Open();
@@ -166,11 +171,13 @@ internal sealed class TrayApplication : IDisposable
         _hideout.Dispose();
         _expedition.Dispose();
         _temple.Dispose();
+        _filters.Dispose();
         _affixes.Dispose();
         _well.Dispose();
         _itemChecker.Dispose();
         _checkKey.Dispose();
         _exchangeRates.Dispose();
+        _overlay.Dispose();
         _keyboard.Dispose();
         _icon.Visible = false;
         _icon.Icon?.Dispose();

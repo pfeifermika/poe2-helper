@@ -35,8 +35,8 @@ internal static class TalkStates
     public static bool HasMark(this TalkState state) => state is TalkState.Open or TalkState.Answered;
 }
 
-// Gespräch mit Claude Code über das Item im Affix-Fenster. Andere Items arbeiten im Hintergrund weiter.
-// isGeneral: das eine Gespräch ohne Item aus dem Kurs-Fenster.
+// Gespräch mit Claude Code über das Item auf der Seite „Crafting“. Andere Items arbeiten im Hintergrund weiter.
+// isGeneral: das eine Gespräch ohne Item von der Seite „Kurse“.
 internal sealed partial class ChatWindow : SideWindow
 {
     private const double FullWidth = 460;
@@ -112,6 +112,12 @@ internal sealed partial class ChatWindow : SideWindow
             Placeholder.Text = "Frage zu Crafting, Preisen, Builds …";
             AutomationProperties.SetName(Input, "Frage an Claude");
         }
+        // Erst jetzt ist eine Antwort gelesen, die verborgen ankam
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsSeen && _talk.IsUnread)
+                UpdateTalk();
+        };
         ClaudeSession.DeleteLeftovers();
         Show(_talk);
     }
@@ -137,7 +143,10 @@ internal sealed partial class ChatWindow : SideWindow
 
     protected override void SaveSize() => _settings.Change(() => _settings.ClaudeSize = new WindowSize(Width, Height));
 
-    public bool IsShowing(ItemNotes notes) => _isOpen && _talk.Notes == notes;
+    // Auf den anderen Seiten des Overlays und nach Alt+Tab ist ein offenes Gespräch nur verborgen
+    private bool IsSeen => _isOpen && IsVisible;
+
+    public bool IsShowing(ItemNotes notes) => IsSeen && _talk.Notes == notes;
 
     public TalkState StateOf(ItemNotes notes) =>
         _talks.TryGetValue(notes, out var talk) ? StateOf(talk) : notes.Talk.Count > 0 ? TalkState.Open : TalkState.None;
@@ -196,7 +205,7 @@ internal sealed partial class ChatWindow : SideWindow
 
     private void UpdateTalk()
     {
-        if (_isOpen)
+        if (IsSeen)
             _talk.IsUnread = false;
         NewButton.Visibility = _talk.Panel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PlanButton.IsEnabled = IdeasButton.IsEnabled = _talk.Running is null;
@@ -366,11 +375,10 @@ internal sealed partial class ChatWindow : SideWindow
                     notes.Asked = item;
             }
             _saveTalks();
-            if (talk != _talk || !_isOpen)
-            {
+            if (talk != _talk || !IsSeen)
                 talk.IsUnread = !isStopped;
+            if (talk != _talk || !_isOpen)
                 Rest(talk);
-            }
             UpdateTalk();
             if (talk == _talk)
                 Scroller.ScrollToBottom();
@@ -497,7 +505,7 @@ internal sealed partial class ChatWindow : SideWindow
     [GeneratedRegex(@"(?<=\d)\s*(?<unit>Divine|Chaos|Exalted)( Orbs?)?\b")]
     private static partial Regex UnitPattern();
 
-    // Wie im Affix-Fenster
+    // Wie auf der Seite „Crafting“
     private static string Percent(double chance) => chance switch
     {
         >= 9.95 => $"{Math.Round(chance)} %",

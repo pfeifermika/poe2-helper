@@ -23,7 +23,7 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
           "total":{"type":["string","null"]},"note":{"type":["string","null"]},"idea":{"type":["string","null"]}}}
         """;
 
-    // Für Fragen ohne Item: Zeilen ohne Auswahl im Affix-Fenster
+    // Für Fragen ohne Item: Zeilen ohne Auswahl auf der Seite „Crafting“
     public const string GeneralSchema = """
         {"type":"object","additionalProperties":false,"required":["text","steps","total","note"],
          "properties":{
