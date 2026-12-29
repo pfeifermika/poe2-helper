@@ -24,7 +24,7 @@ internal sealed class ItemTab
     public string? OpenMod { get; set; }
     // Die Seite, für die gerade ein Mod gewählt wird
     public string? Picking { get; set; }
-    // Der gewünschte Mod, dessen Tiers aufgeklappt sind
+    // Der Mod in der Auswahl, dessen Tiers aufgeklappt sind
     public string? OpenWanted { get; set; }
     public string Search { get; set; } = "";
     public double Scroll { get; set; }

@@ -17,8 +17,6 @@ internal sealed record WantedMod(
     // Zwei Mods einer Gruppe gehen nicht zusammen auf ein Item
     public bool Excludes(ItemAffix affix) => !IsChoice && affix.Groups.Any(group => Groups.Contains(group));
 
-    public bool Excludes(WantedMod other) => other.Key != Key && !IsChoice && !other.IsChoice && other.Groups.Any(group => Groups.Contains(group));
-
     public bool IsMetBy(ItemAffix affix, int worstTier) => affix.Kind == Kind
         && (affix.Name == Name && (affix.Tier is not { } tier || tier <= worstTier)
             || IsChoice && affix.Groups.Any(group => Groups.Contains(group)));

@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Poe2Helper.Assistant;
 
 // Ein geprüftes Item mit den Wünschen dazu, damit Claude es lesen kann.
-// Wanted: Mods, die noch drauf sollen, mit dem schlechtesten Tier, das reicht.
+// Wanted: Mods, die noch drauf sollen, mit dem schlechtesten Tier, das reicht. Es können mehr sein als Plätze.
 internal sealed record LastItem(
     string Text, DateTimeOffset CopiedAt, IReadOnlyList<string>? Unwanted = null, IReadOnlyDictionary<string, int>? Wanted = null)
 {

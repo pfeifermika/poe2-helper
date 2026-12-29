@@ -45,6 +45,7 @@ internal sealed class CraftingPrompts
     private const string Rules = """
         Hol dir zuerst das Item mit current_item, den Vergleich mit compare_orbs und lies crafting_rules.
         Bei mehreren Schritten rechne den nächsten mit removed und added, den Mod aus Forgemark mit reforged.
+        Gibt es mehr goalMods als Plätze oder schließen sie sich aus, sind es Alternativen: Je Platz reicht einer davon.
         Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben.
         Chancen nur aus compare_orbs und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
         Was dort fehlt oder unbekannt ist, als unbekannt nennen.
@@ -69,6 +70,7 @@ internal sealed class CraftingPrompts
         Chancen und Preise nur aus den Werkzeugen, nichts schätzen. Was fehlt, als unbekannt nennen.
         Passen keine goalMods, such dir die sinnvollsten Mods für das Item als goals.
         Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben. goalMods sagen nur, was dazukommen soll.
+        Gibt es mehr goalMods als Plätze oder schließen sie sich aus, sind es Alternativen: Je Platz reicht einer davon.
         Dass ein vorhandener Mod nicht dabei ist, heißt nie, dass er schlecht ist oder weg kann.
         Orbs, die Mods wegnehmen, kommen vor den Exalts.
         Antworte auf Deutsch im vorgegebenen Format, ohne Markdown.

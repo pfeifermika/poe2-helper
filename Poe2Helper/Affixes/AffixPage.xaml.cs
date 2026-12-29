@@ -20,6 +20,7 @@ internal sealed partial class AffixPage : OverlayPage
     // Darunter steht im Tab nur noch das Bild
     private const double SmallestNamedTab = 125;
     private const double TabRowMargin = 10;
+    private const int MostHitLines = 4;
 
     private static readonly TimeSpan AgeInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan NoteTime = TimeSpan.FromSeconds(3);
@@ -359,12 +360,17 @@ internal sealed partial class AffixPage : OverlayPage
         if (item.Lock is null)
         {
             var wanted = missing.Where(entry => entry.Mod.Kind == kind).ToList();
-            foreach (var (mod, worstTier) in wanted)
+            var free = item.SlotsFor(kind, false) - _tab.Kept.Count(affix => affix.Kind == kind);
+            // Mehr Wünsche als Plätze teilen sich eine Zeile
+            var isShared = wanted.Count > Math.Max(1, free);
+            if (isShared)
+                area.Children.Add(CreateSharedSlot(kind, wanted.Select(entry => entry.Mod).ToList()));
+            foreach (var (mod, worstTier) in isShared ? [] : wanted)
                 area.Children.Add(CreateWantedSlot(mod, worstTier));
-            var free = item.SlotsFor(kind, false) - _tab.Kept.Count(affix => affix.Kind == kind) - wanted.Count;
-            for (var i = 0; i < free; i++)
+            var used = isShared ? 1 : wanted.Count;
+            for (var i = used; i < free; i++)
             {
-                var slot = new Button { Style = (Style)FindResource("FreeSlotButton"), Content = "Mod wählen", Tag = i == 0 && _tab.Picking == kind ? "Chosen" : null };
+                var slot = new Button { Style = (Style)FindResource("FreeSlotButton"), Content = "Mod wählen", Tag = i == used && _tab.Picking == kind ? "Chosen" : null };
                 AutomationProperties.SetName(slot, $"{kind} wählen");
                 slot.Click += (_, _) => Pick(kind, null);
                 area.Children.Add(slot);
@@ -381,20 +387,27 @@ internal sealed partial class AffixPage : OverlayPage
         }
     }
 
-    private Border CreateWantedSlot(WantedMod mod, int worstTier)
+    private Border CreateWantedSlot(WantedMod mod, int worstTier) =>
+        CreateWantedSlot([mod], mod.IsRollable ? TiersUpTo(mod, worstTier) : "", () => Pick(mod.Kind, mod.Key));
+
+    private Border CreateSharedSlot(string kind, IReadOnlyList<WantedMod> mods) =>
+        CreateWantedSlot(mods, $"{mods.Count} Mods", () => Pick(kind, null));
+
+    private Border CreateWantedSlot(IReadOnlyList<WantedMod> mods, string label, Action change)
     {
+        var name = string.Join(", ", mods.Select(mod => mod.Name));
         var remove = new ToggleButton { Style = (Style)FindResource("UnwantedButton") };
-        AutomationProperties.SetName(remove, $"{mod.Name} entfernen");
-        remove.Click += (_, _) => RemoveWanted(mod.Key);
+        AutomationProperties.SetName(remove, $"{name} entfernen");
+        remove.Click += (_, _) => RemoveWanted(mods.Select(mod => mod.Key).ToArray());
         DockPanel.SetDock(remove, Dock.Right);
 
         var content = new DockPanel();
-        if (mod.IsRollable)
-            AddRight(content, CreateNumber(TiersUpTo(mod, worstTier), "AccentBrush", 16));
-        content.Children.Add(CreateText(mod.Name, 16));
-        var open = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.Name };
-        AutomationProperties.SetName(open, $"{mod.Name} ändern");
-        open.Click += (_, _) => Pick(mod.Kind, mod.Key);
+        if (label.Length > 0)
+            AddRight(content, CreateNumber(label, "AccentBrush", 16));
+        content.Children.Add(CreateText(name, 16));
+        var open = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = string.Join("\n", mods.Select(mod => mod.Name)) };
+        AutomationProperties.SetName(open, $"{name} ändern");
+        open.Click += (_, _) => change();
         return new Border
         {
             Height = 34, Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(4),
@@ -570,7 +583,8 @@ internal sealed partial class AffixPage : OverlayPage
     private void AddNextOrb(BestOrb orb, UnitAmount? price)
     {
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { CreateText(orb.Choice.Items[0], 17) } };
-        foreach (var hit in orb.Hits)
+        var shown = orb.Hits.Count > MostHitLines ? MostHitLines - 1 : orb.Hits.Count;
+        foreach (var hit in orb.Hits.OrderByDescending(hit => hit.Chance ?? -1).Take(shown))
         {
             var line = new DockPanel();
             if (orb.Hits.Count > 1)
@@ -579,6 +593,12 @@ internal sealed partial class AffixPage : OverlayPage
             name.Foreground = Find("AccentBrush");
             line.Children.Add(name);
             text.Children.Add(line);
+        }
+        if (shown < orb.Hits.Count)
+        {
+            var more = CreateText($"{orb.Hits.Count - shown} weitere", 15);
+            more.Foreground = Find("MutedBrush");
+            text.Children.Add(more);
         }
         if (orb.Loss > 0)
         {
@@ -644,15 +664,15 @@ internal sealed partial class AffixPage : OverlayPage
         if (favorites.Count > 0)
             AddHeading("Favoriten");
         foreach (var mod in favorites)
-            AddPick(item, mod, missing);
+            AddPick(mod);
         if (favorites.Count > 0 && favorites.Count < mods.Count)
             AddHeading("Alle anderen");
         foreach (var mod in mods.Except(favorites))
-            AddPick(item, mod, missing);
+            AddPick(mod);
         return mods.Count == 0 ? "Kein Mod gefunden." : null;
     }
 
-    private void AddPick(AffixItem item, WantedMod mod, IReadOnlyList<(WantedMod Mod, int WorstTier)> missing)
+    private void AddPick(WantedMod mod)
     {
         var isWanted = Wanted.TryGetValue(mod.Key, out var worstTier);
         var star = new ToggleButton { Style = (Style)FindResource("StarButton"), IsChecked = _settings.MarkedMods.Contains(mod.Key) };
@@ -667,13 +687,16 @@ internal sealed partial class AffixPage : OverlayPage
         };
         DockPanel.SetDock(star, Dock.Right);
 
-        var box = new Border
+        void Toggle()
         {
-            Width = 20, Height = 20, Margin = new Thickness(0, 0, 11, 0), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.6),
-            BorderBrush = Find(isWanted ? "AccentBrush" : "BorderLineBrush"), Background = isWanted ? Find("AccentBrush") : Brushes.Transparent,
-            Child = isWanted ? new Path { Data = Geometry.Parse("M2.5,8 L6.5,12 L13.5,4"), Stroke = Find("BackgroundBrush"), StrokeThickness = 2.2 } : null,
-        };
-        var content = new DockPanel { MinHeight = 42, Children = { box } };
+            if (isWanted)
+                RemoveWanted(mod.Key);
+            else
+                AddWanted(mod, mod.DefaultTier);
+        }
+
+        var check = CreateCheck(mod.Name, isWanted, Toggle);
+        var content = new DockPanel { MinHeight = 42 };
         AddRight(content, CreateNumber(mod.IsRollable ? TiersUpTo(mod, isWanted ? worstTier : mod.Tiers[^1].Tier) : "", isWanted ? "AccentBrush" : "MutedBrush", 16, TextAlignment.Right), 58);
         var sources = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         foreach (var source in mod.Sources.Take(3))
@@ -687,7 +710,7 @@ internal sealed partial class AffixPage : OverlayPage
         var name = CreateText(mod.Name, 17);
         name.TextWrapping = TextWrapping.Wrap;
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 5, 0, 5), Children = { name } };
-        var replaced = isWanted ? null : _tab.Kept.FirstOrDefault(mod.Excludes)?.Name ?? missing.Select(entry => entry.Mod).FirstOrDefault(mod.Excludes)?.Name;
+        var replaced = isWanted ? null : _tab.Kept.FirstOrDefault(mod.Excludes)?.Name;
         if (replaced is not null)
         {
             var instead = CreateText($"statt {replaced}", 15);
@@ -698,32 +721,45 @@ internal sealed partial class AffixPage : OverlayPage
 
         var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = mod.IsRollable ? mod.Name : mod.Tiers[0].Text };
         AutomationProperties.SetName(button, isWanted ? $"{mod.Name}, gewählt" : mod.Name);
+        var isOpen = mod.IsRollable && _tab.OpenWanted == mod.Key;
         button.Click += (_, _) =>
         {
-            if (!isWanted)
-                AddWanted(item, mod);
-            else if (mod.IsRollable && _tab.OpenWanted != mod.Key)
-                OpenTiers(mod);
-            else
-                RemoveWanted(mod.Key);
+            // Ohne Tiers gibt es nichts aufzuklappen
+            if (!mod.IsRollable)
+            {
+                Toggle();
+                return;
+            }
+            _tab.OpenWanted = isOpen ? null : mod.Key;
+            Refresh();
         };
-        Rows.Children.Add(new DockPanel { Tag = mod.Key, Children = { star, button } });
-        if (isWanted && mod.IsRollable && _tab.OpenWanted == mod.Key)
-            AddTierChoice(mod, worstTier);
+        Rows.Children.Add(new DockPanel { Tag = mod.Key, Children = { star, check, button } });
+        if (isOpen)
+            AddTierChoice(mod, isWanted ? worstTier : null);
     }
 
-    private void OpenTiers(WantedMod mod)
+    private Button CreateCheck(string name, bool isChecked, Action toggle)
     {
-        _tab.OpenWanted = mod.Key;
-        Refresh();
+        var box = new Border
+        {
+            Width = 20, Height = 20, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.6),
+            BorderBrush = Find(isChecked ? "AccentBrush" : "BorderLineBrush"), Background = isChecked ? Find("AccentBrush") : Brushes.Transparent,
+            Child = isChecked ? new Path { Data = Geometry.Parse("M2.5,8 L6.5,12 L13.5,4"), Stroke = Find("BackgroundBrush"), StrokeThickness = 2.2 } : null,
+        };
+        var check = new Button { Style = (Style)FindResource("RowButton"), Width = 36, Content = box };
+        AutomationProperties.SetName(check, $"{name} {(isChecked ? "abwählen" : "wählen")}");
+        check.Click += (_, _) => toggle();
+        DockPanel.SetDock(check, Dock.Left);
+        return check;
     }
 
-    private void AddTierChoice(WantedMod mod, int worstTier)
+    // worstTier: null, solange der Mod nicht gewählt ist
+    private void AddTierChoice(WantedMod mod, int? worstTier)
     {
         foreach (var tier in mod.Tiers)
         {
             var isChosen = tier.Tier == worstTier;
-            var ink = tier.Tier <= worstTier ? "TextBrush" : "MutedBrush";
+            var ink = worstTier is null || tier.Tier <= worstTier ? "TextBrush" : "MutedBrush";
             var dot = new Ellipse
             {
                 Width = 14, Height = 14, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
@@ -737,12 +773,17 @@ internal sealed partial class AffixPage : OverlayPage
             text.Foreground = Find(ink);
             var button = new Button
             {
-                Style = (Style)FindResource("RowButton"), Margin = new Thickness(31, 0, 36, 0),
+                Style = (Style)FindResource("RowButton"), Margin = new Thickness(36, 0, 36, 0),
                 Content = new DockPanel { MinHeight = 30, Children = { dot, number, text } },
             };
             AutomationProperties.SetName(button, $"Mindestens T{tier.Tier}");
             button.Click += (_, _) =>
             {
+                if (worstTier is null)
+                {
+                    AddWanted(mod, tier.Tier);
+                    return;
+                }
                 Wanted[mod.Key] = tier.Tier;
                 WishesChanged?.Invoke();
                 Refresh();
@@ -751,30 +792,23 @@ internal sealed partial class AffixPage : OverlayPage
         }
     }
 
-    private void AddWanted(AffixItem item, WantedMod mod)
+    // Mehr Wünsche als Plätze sind erlaubt, dann ist jeder davon recht
+    private void AddWanted(WantedMod mod, int worstTier)
     {
-        var gone = _tab.Kept.Where(mod.Excludes).ToList();
-        var replaced = _tab.Missing.Select(entry => entry.Mod).Where(mod.Excludes).ToList();
-        var used = _tab.Kept.Count(affix => affix.Kind == mod.Kind && !mod.Excludes(affix))
-            + _tab.Missing.Count(entry => entry.Mod.Kind == mod.Kind && !mod.Excludes(entry.Mod));
-        if (used >= item.SlotsFor(mod.Kind, false))
-        {
-            ShowNote($"Alle {mod.Kind}-Plätze sind belegt");
-            return;
-        }
+        var gone = _tab.Kept.Where(affix => mod.Excludes(affix) && !mod.IsMetBy(affix, worstTier)).ToList();
         foreach (var affix in gone)
             _tab.Unwanted.Add(affix.Identity);
-        foreach (var other in replaced)
-            Wanted.Remove(other.Key);
-        Wanted[mod.Key] = mod.DefaultTier;
-        _tab.OpenWanted = mod.Key;
+        if (gone.Count > 0)
+            ShowNote($"{gone[0].Name} ist jetzt angekreuzt");
+        Wanted[mod.Key] = worstTier;
         WishesChanged?.Invoke();
         Refresh();
     }
 
-    private void RemoveWanted(string key)
+    private void RemoveWanted(params string[] keys)
     {
-        Wanted.Remove(key);
+        foreach (var key in keys)
+            Wanted.Remove(key);
         WishesChanged?.Invoke();
         Refresh();
     }
@@ -817,13 +851,13 @@ internal sealed partial class AffixPage : OverlayPage
         var hits = mods.Select(mod => (Mod: mod, Part: OrbComparison.WantedPart(mod, Wanted))).Where(entry => entry.Part is not null).ToList();
         var hasLords = mods.Any(mod => mod.Lord is not null);
         foreach (var (mod, part) in hits)
-            AddMod(item, mod, part, hasLords);
-        if (hits.Count > 1 && hits.Any(entry => entry.Part!.Chance is not null))
+            AddMod(item, mods, mod, part, hasLords);
+        if (hits.Count > 0)
             AddTotal(ChanceText(hits.Sum(entry => entry.Part!.Chance ?? 0), hits.Any(entry => entry.Part!.Chance is null)));
         if (hits.Count > 0 && hits.Count < mods.Count)
             Rows.Children.Add(new Border { Height = 10 });
         foreach (var mod in mods.Except(hits.Select(entry => entry.Mod)))
-            AddMod(item, mod, null, hasLords);
+            AddMod(item, mods, mod, null, hasLords);
     }
 
     private void AddTotal(string chance)
@@ -835,12 +869,21 @@ internal sealed partial class AffixPage : OverlayPage
         content.Children.Add(label);
         Rows.Children.Add(new Border
         {
-            Padding = new Thickness(8, 0, 8, 0), BorderBrush = Find("LineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Child = content,
+            Margin = new Thickness(36, 0, 0, 0), Padding = new Thickness(8, 0, 8, 0),
+            BorderBrush = Find("LineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), Child = content,
         });
     }
 
-    private void AddMod(AffixItem item, ModOdds mod, ModOdds? wanted, bool hasLords)
+    private void AddMod(AffixItem item, IReadOnlyList<ModOdds> mods, ModOdds mod, ModOdds? wanted, bool hasLords)
     {
+        var check = CreateCheck(mod.Name, wanted is not null, () =>
+        {
+            if (wanted is not null)
+                RemoveWanted(mod.Key);
+            else if (_tab.Mods.FirstOrDefault(other => other.Key == mod.Key) is { } wish)
+                AddWanted(wish, WorstTierOf(wish, mods));
+        });
+
         var ink = wanted is null ? "TextBrush" : "AccentBrush";
         var content = new DockPanel { MinHeight = 38 };
         AddRight(content, CreateNumber(Percent((wanted ?? mod).Chance), "TextBrush", 19, TextAlignment.Right, 17), 66);
@@ -864,14 +907,18 @@ internal sealed partial class AffixPage : OverlayPage
             _tab.OpenMod = isOpen ? null : mod.Key;
             Refresh();
         };
-        Rows.Children.Add(button);
+        Rows.Children.Add(new DockPanel { Children = { check, button } });
         if (isOpen)
             AddTiers(item, mod, wanted);
     }
 
+    // Wer beim Orb anhakt, meint alle Tiers, die dort stehen
+    private static int WorstTierOf(WantedMod wish, IReadOnlyList<ModOdds> mods) => !wish.IsRollable ? WantedMod.AnyTier
+        : mods.Where(mod => mod.Key == wish.Key).SelectMany(mod => mod.Tiers).Where(tier => tier.IsPossible).Max(tier => tier.Tier.Tier);
+
     private void AddTiers(AffixItem item, ModOdds mod, ModOdds? wanted)
     {
-        var area = new StackPanel { Margin = new Thickness(24, 2, 8, 10) };
+        var area = new StackPanel { Margin = new Thickness(44, 2, 8, 10) };
         foreach (var (tier, isPossible, chance) in mod.Tiers)
         {
             var ink = isPossible ? "TextBrush" : "MutedBrush";
