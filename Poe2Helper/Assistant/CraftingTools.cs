@@ -36,6 +36,10 @@ internal sealed class CraftingTools(CraftingData data)
         the player's goal mods for this item, mods the player gives up (isUnwanted) and every orb, omen and essence that works on it.
         worstTier of a goal mod is the worst tier that is good enough, without it any tier is.
         Alloys work like Perfect Essences, they are listed as essences of the orb Essence.
+        isMark: an open Forgemark or Bloodmark, not a mod yet. The orb Reforge is the missing step at the Reforging Bench, it needs no more currency
+        and turns all open marks into fractured mods at once.
+        isDesecrated: the item takes no second bone, and this mod cannot be marked. isCrafted: comes from an essence or Alloy, only one per item,
+        whether a second essence replaces it or fails is not known. It is set only if the mod has no other source.
         Call this first.
         """)]
     public string CurrentItem()
@@ -66,7 +70,7 @@ internal sealed class CraftingTools(CraftingData data)
                 omens = orb.Omens.Select(omen => new { omen.Label, omen.Item }),
                 lords = orb.Lords?.Select(lord => new { lord.Label, lord.Item }),
                 essences = orb.Effect == OrbEffect.Essence ? CraftingOrbs.EssencesFor(item).Select(essence => essence.Source) : null,
-                markable = orb.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark
+                markable = orb.NeedsMarked
                     ? item.Affixes.Where(affix => CraftingOrbs.CanMark(orb, affix)).Select(affix => affix.Name)
                     : null,
             }),
@@ -81,6 +85,8 @@ internal sealed class CraftingTools(CraftingData data)
         goalChance: chance in percent for any goal mod that is missing, in a good enough tier. topTierChance: the part of goalChance with tier 1 to 3.
         chanceAfterHit: goalChance of the same orb used once more, after the first one brought a goal mod.
         keepLoss: chance to lose a mod that should stay, these are all that are not isUnwanted.
+        keepLossUnknown: such a mod can be lost, the chance is not known, e.g. for a bone on a full item.
+        Reforge is for the marks already on the item, it costs nothing more. Then use removed for the mark and reforged for the new mod.
         With unwanted mods only those are marked for Forgemark and Bloodvial. Omens that change nothing here are left out.
         essenceGoals: essences and Alloys for goal mods that nothing else can bring. unknown: can bring a goal mod, chance not known, Prefix and Suffix omens can be missing there although they rule out the other side. removals: orbs that only remove, keepLoss as above.
         """)]
@@ -113,25 +119,26 @@ internal sealed class CraftingTools(CraftingData data)
         double? Cost(string name) => costs.TryGetValue(name, out var known) ? known : costs[name] = data.Prices.FindExalted(name);
 
         bool ShouldStay(ItemAffix affix) => !unwanted.Contains(affix.Key);
-        var rows = OrbComparison.All(item).Where(entry => unwanted.Count == 0 || entry.Choice.Marked is not { } marked || !ShouldStay(marked)).Select(entry =>
+        var rows = OrbComparison.All(item).Where(entry => unwanted.Count == 0 || entry.Choice.Marked is not { } marked || marked.IsMark || !ShouldStay(marked)).Select(entry =>
         {
             var (choice, outcome) = entry;
             var hits = OrbComparison.HitsOf(choice, outcome, missing);
             double? chance = hits.Count == 0 ? 0 : hits.Any(hit => hit.Chance is null) ? null : hits.Sum(hit => hit.Chance);
             var prices = choice.Items.Select(Cost).ToList();
             double? cost = prices.Any(price => price is null) ? null : prices.Sum();
-            var loss = outcome.Losses.Where(lost => ShouldStay(lost.Key)).Sum(lost => lost.Value);
-            return (Choice: choice, Hits: hits, Chance: chance, Cost: cost, Loss: loss, PerHit: chance > 0 ? cost / chance : null);
+            return (Choice: choice, Hits: hits, Chance: chance, Cost: cost, Loss: outcome.LossOf(ShouldStay), PerHit: chance > 0 ? cost / chance : null);
         }).ToList();
         // Ein Omen, das nichts ändert, kostet nur
         rows = rows.Where(row => !rows.Any(other => other.Choice.Orb == row.Choice.Orb && other.Choice.Strength == row.Choice.Strength
             && ReferenceEquals(other.Choice.Marked, row.Choice.Marked) && other.Choice.Essence == row.Choice.Essence
-            && other.Choice.Items.Length < row.Choice.Items.Length && other.Loss <= row.Loss && IsSame(other.Chance, row.Chance)
+            && other.Choice.Items.Length < row.Choice.Items.Length && (other.Loss == row.Loss || other.Loss < row.Loss) && IsSame(other.Chance, row.Chance)
             && (row.Chance is not null || other.Choice.Lord == row.Choice.Lord)
             && other.Hits.Select(hit => hit.Key).ToHashSet().SetEquals(row.Hits.Select(hit => hit.Key)))).ToList();
-        var totals = rows.Zip(data.Prices.FindTotals(rows.Select(row => row.Choice.Items))).ToDictionary(entry => entry.First.Choice, entry => Price(entry.Second));
+        // Zwei gleiche Marks ergeben zwei gleiche Choices
+        var totals = rows.Zip(data.Prices.FindTotals(rows.Select(row => row.Choice.Items)))
+            .ToDictionary(entry => entry.First.Choice, entry => Price(entry.Second), (IEqualityComparer<OrbChoice>)ReferenceEqualityComparer.Instance);
 
-        object Row((OrbChoice Choice, List<ModOdds> Hits, double? Chance, double? Cost, double Loss, double? PerHit) row) => new
+        object Row((OrbChoice Choice, List<ModOdds> Hits, double? Chance, double? Cost, double? Loss, double? PerHit) row) => new
         {
             orb = row.Choice.Orb.Label,
             strength = row.Choice.Strength?.Label,
@@ -144,6 +151,7 @@ internal sealed class CraftingTools(CraftingData data)
                 ? Percent(row.Hits.Sum(hit => hit.Tiers.Where(tier => tier.Tier.Tier <= TopTier).Sum(tier => tier.Chance ?? 0))) : null,
             chanceAfterHit = Percent(OrbComparison.ChanceAfterHit(item, row.Choice, row.Hits, missing)),
             keepLoss = row.Loss > 0 ? Percent(row.Loss) : null,
+            keepLossUnknown = row.Loss is null ? true : (bool?)null,
             hits = row.Hits.Count == 0 ? null : row.Hits.GroupBy(hit => hit.Key)
                 .ToDictionary(group => group.Key, group => Percent(group.Any(hit => hit.Chance is null) ? null : group.Sum(hit => hit.Chance))),
             cost = totals[row.Choice],
@@ -175,7 +183,7 @@ internal sealed class CraftingTools(CraftingData data)
     [McpServerTool(Name = "orb_outcomes", ReadOnly = true)]
     [Description("""
         What one use of an orb can do to the current item: each mod that can come with its chance and possible tiers,
-        which existing mods can be removed with which chance, and the price of orb plus omens (costExalted in Exalted Orbs).
+        which existing mods can be removed with which chance (without chance: one of them goes, which one is not known), and the price of orb plus omens (costExalted in Exalted Orbs).
         Chances are percent, null means unknown weight. Names come from current_item.
         For all mods of one single choice. To find the best choice use compare_orbs.
         """)]
@@ -185,7 +193,7 @@ internal sealed class CraftingTools(CraftingData data)
         [Description("Omen label, e.g. Prefix, Suffix or Whittling")] string? omen = null,
         [Description("Abyssal Lord for bones: Amanamu, Kurgal or Ulaman")] string? lord = null,
         [Description("Essence or Alloy name for the Essence orb")] string? essence = null,
-        [Description("Name of the existing mod to mark, for Forgemark and Bloodvial")] string? markedMod = null,
+        [Description("Name of the existing mod to mark, for Forgemark and Bloodvial, or of the open mark for Reforge")] string? markedMod = null,
         [Description(RemovedHelp)] string[]? removed = null,
         [Description(AddedHelp)] string[]? added = null,
         [Description(ReforgedHelp)] string[]? reforged = null,
@@ -209,8 +217,7 @@ internal sealed class CraftingTools(CraftingData data)
         var lordChoice = lord is null ? null : chosen.Lords?.FirstOrDefault(option => Is(option.Label, lord));
         var essenceChoice = essence is null ? null
             : CraftingOrbs.EssencesFor(item).FirstOrDefault(option => option.Source.Contains(essence, StringComparison.OrdinalIgnoreCase));
-        var canMark = chosen.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark;
-        var marked = markedMod is null ? null : item.Affixes.Where(affix => !canMark || CraftingOrbs.CanMark(chosen, affix))
+        var marked = markedMod is null ? null : item.Affixes.Where(affix => !chosen.NeedsMarked || CraftingOrbs.CanMark(chosen, affix))
             .FirstOrDefault(affix => Is(affix.Name, markedMod) || affix.Text.Contains(markedMod, StringComparison.OrdinalIgnoreCase));
         if (strength is not null && power is null || omen is not null && omenChoice is null || lord is not null && lordChoice is null
             || essence is not null && essenceChoice is null || markedMod is not null && marked is null)
@@ -352,6 +359,9 @@ internal sealed class CraftingTools(CraftingData data)
             affix.Tier,
             affix.Level,
             source = affix.Source,
+            isMark = affix.IsMark ? true : (bool?)null,
+            isDesecrated = affix.IsDesecrated ? true : (bool?)null,
+            isCrafted = affix.IsCrafted ? true : (bool?)null,
             isFractured = affix.IsFractured ? true : (bool?)null,
             isGoal = goal.TryGetValue(affix.Key, out var worstTier) && IsMet(affix, affix.Key, worstTier) ? true : (bool?)null,
             isUnwanted = unwanted.Contains(affix.Key) ? true : (bool?)null,

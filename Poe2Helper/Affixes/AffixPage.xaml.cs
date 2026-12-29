@@ -244,8 +244,8 @@ internal sealed partial class AffixPage : OverlayPage
     private static bool IsUsable(AffixItem item, CraftingOrb orb) => orb.Effect switch
     {
         OrbEffect.Essence => CraftingOrbs.EssencesFor(item).Any(essence => AffixOdds.Calculate(item, new OrbChoice(orb, Essence: essence)).Problem is null),
-        OrbEffect.Reforge or OrbEffect.Bloodmark => item.Affixes.Any(affix =>
-            CraftingOrbs.CanMark(orb, affix) && AffixOdds.Calculate(item, new OrbChoice(orb, Marked: affix)).Problem is null),
+        OrbEffect.Reforge or OrbEffect.Bloodmark or OrbEffect.Finish => item.Affixes.Any(affix =>
+            CraftingOrbs.CanMark(orb, affix) && AffixOdds.Calculate(item, new OrbChoice(orb, orb.Strengths.FirstOrDefault(), Marked: affix)).Problem is null),
         _ => AffixOdds.Calculate(item, new OrbChoice(orb)).Problem is null,
     };
 
@@ -264,7 +264,7 @@ internal sealed partial class AffixPage : OverlayPage
 
         var orbs = CraftingOrbs.For(item);
         var current = orbs.FirstOrDefault(orb => orb.Label == _tab.Orb);
-        var strength = current is not { Strengths.Count: > 0 } ? null : current.Strengths[Math.Min(_tab.Strength, current.Strengths.Count - 1)];
+        var strength = current?.Strengths.FirstOrDefault(option => option.Label == _tab.Strength) ?? current?.Strengths.FirstOrDefault();
         var omen = current?.Omens.FirstOrDefault(option => option.Label == _tab.Omen);
         var lord = current?.Lords?.FirstOrDefault(option => option.Label == _tab.Lord);
         var essences = CraftingOrbs.EssencesFor(item)
@@ -274,9 +274,10 @@ internal sealed partial class AffixPage : OverlayPage
             .ToList();
         _tab.Essence = essences.FirstOrDefault(mod => mod.Source == _tab.Essence?.Source && mod.Text == _tab.Essence?.Text) ?? essences.FirstOrDefault();
         var markable = current is null ? [] : item.Affixes.Where(affix => CraftingOrbs.CanMark(current, affix)).ToList();
-        var marked = markable.FirstOrDefault(affix => affix.Identity == _tab.Marked) ?? markable.FirstOrDefault(IsUnwanted);
-        var choice = current is null ? null : new OrbChoice(current, strength, omen, lord, _tab.Essence, marked);
-        var outcome = choice is null ? new Outcome(item.Lock, [], new Dictionary<ItemAffix, double>()) : AffixOdds.Calculate(item, choice);
+        var marked = markable.FirstOrDefault(affix => affix.Identity == _tab.Marked) ?? markable.FirstOrDefault(affix => affix.IsMark || IsUnwanted(affix));
+        var choice = current is null ? null
+            : new OrbChoice(current, strength, omen, lord, current.Effect == OrbEffect.Essence ? _tab.Essence : null, marked);
+        var outcome = choice is null ? new Outcome(item.Lock, [], new Dictionary<ItemAffix, double?>()) : AffixOdds.Calculate(item, choice);
 
         var missing = _tab.Missing;
         ShowSlots(Prefixes, AffixKind.Prefix, item, outcome, markable, marked, missing);
@@ -314,7 +315,7 @@ internal sealed partial class AffixPage : OverlayPage
         {
             var isUnwanted = IsUnwanted(affix);
             var content = new DockPanel();
-            if (item.Lock is null && !affix.IsFractured)
+            if (item.Lock is null && affix.CanBeUnwanted)
             {
                 var cross = new ToggleButton { Style = (Style)FindResource("UnwantedButton"), IsChecked = isUnwanted };
                 AutomationProperties.SetName(cross, $"{affix.Name} kann weg");
@@ -346,7 +347,7 @@ internal sealed partial class AffixPage : OverlayPage
                 slot.MouseLeftButtonDown += (_, e) =>
                 {
                     e.Handled = true;
-                    if (!isUnwanted || ReferenceEquals(affix, marked))
+                    if (affix.CanBeUnwanted && (!isUnwanted || ReferenceEquals(affix, marked)))
                     {
                         ToggleUnwanted(affix);
                         return;
@@ -458,7 +459,7 @@ internal sealed partial class AffixPage : OverlayPage
         {
             var isUsable = IsUsable(item, orb);
             var shown = orb == choice?.Orb ? choice.Strength : orb.Strengths.FirstOrDefault();
-            var icon = CreateIcon(shown?.Item ?? _tab.Essence?.Source, 42);
+            var icon = CreateIcon(shown?.Item ?? (orb.Effect == OrbEffect.Finish ? MaterialOf(item, item.Affixes.First(affix => affix.IsMark)) : _tab.Essence?.Source), 42);
             icon.Opacity = isUsable ? 1 : 0.4;
             AddOrb(orb.Label, icon, isUsable);
         }
@@ -470,14 +471,14 @@ internal sealed partial class AffixPage : OverlayPage
         if (choice is null)
             return;
 
-        var (current, strength, omen, lord, essence, _) = choice;
+        var (current, strength, omen, lord, essence, marked) = choice;
         // Leer, wenn keine Essenz passt
         var used = strength?.Item ?? essence?.Source ?? "";
         Strengths.Children.Clear();
         Strengths.Children.Add(current.Strengths.Count > 1
-            ? CreateSegment(current.Strengths.Select((option, i) =>
-                CreateChoice("SegmentButton", option.Label, option == strength, () => _tab.Strength = i)))
-            : CreateText(used, 17));
+            ? CreateSegment(current.Strengths.Select(option =>
+                CreateChoice("SegmentButton", option.Label, option == strength, () => _tab.Strength = option.Label)))
+            : CreateText(current.Effect == OrbEffect.Finish ? marked?.Name ?? "" : used, 17));
 
         if (current.Omens.Count > 0)
         {
@@ -495,7 +496,8 @@ internal sealed partial class AffixPage : OverlayPage
         }
 
         Cost.Children.Clear();
-        Cost.Children.Add(CreatePrice(used.Length > 0 ? _prices.FindTotals([choice.Items])[0] : null, 24, 30));
+        if (current.Effect != OrbEffect.Finish)
+            Cost.Children.Add(CreatePrice(used.Length > 0 ? _prices.FindTotals([choice.Items])[0] : null, 24, 30));
     }
 
     private void AddOrb(string name, FrameworkElement icon, bool isUsable)
@@ -543,7 +545,7 @@ internal sealed partial class AffixPage : OverlayPage
         IReadOnlyList<BestOrb> orbs = missing.Count == 0 ? []
             : BestOrbs.Find(item, missing.ToDictionary(entry => entry.Mod.Key, entry => entry.WorstTier), IsUnwanted, _prices);
         foreach (var (orb, price) in orbs.Zip(_prices.FindTotals(orbs.Select(orb => orb.Choice.Items))))
-            AddNextOrb(orb, price);
+            AddNextOrb(item, orb, price);
 
         var possible = orbs.SelectMany(orb => orb.Hits).Select(hit => hit.Key).ToHashSet();
         foreach (var group in missing.Select(entry => entry.Mod).Where(mod => !possible.Contains(mod.Key)).GroupBy(mod => BestOrbs.WhyNot(item, mod)))
@@ -580,9 +582,14 @@ internal sealed partial class AffixPage : OverlayPage
         Rows.Children.Add(row);
     }
 
-    private void AddNextOrb(BestOrb orb, UnitAmount? price)
+    private static string MaterialOf(AffixItem item, ItemAffix mark) => CraftingOrbs.MaterialOf(mark, item.Pool.Class).Item;
+
+    private void AddNextOrb(AffixItem item, BestOrb orb, UnitAmount? price)
     {
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { CreateText(orb.Choice.Items[0], 17) } };
+        // Der Reforge für ein Mark, das schon drauf ist, braucht nichts mehr
+        var isFree = orb.Choice.Items.Length == 0;
+        var label = isFree ? orb.Choice.Orb.Label : string.Join(" + ", orb.Choice.Items);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { CreateText(isFree ? label : orb.Choice.Items[0], 17) } };
         var shown = orb.Hits.Count > MostHitLines ? MostHitLines - 1 : orb.Hits.Count;
         foreach (var hit in orb.Hits.OrderByDescending(hit => hit.Chance ?? -1).Take(shown))
         {
@@ -600,23 +607,23 @@ internal sealed partial class AffixPage : OverlayPage
             more.Foreground = Find("MutedBrush");
             text.Children.Add(more);
         }
-        if (orb.Loss > 0)
+        if (orb.Loss is null or > 0)
         {
             text.Children.Add(new TextBlock
             {
-                Text = $"Zu {Percent(orb.Loss)} geht ein guter Mod verloren", FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = Find("LossBrush"),
+                Text = orb.Loss is null ? "Ein guter Mod kann verloren gehen" : $"Zu {Percent(orb.Loss)} geht ein guter Mod verloren", FontSize = 15, TextWrapping = TextWrapping.Wrap, Foreground = Find("LossBrush"),
             });
         }
 
-        var content = new DockPanel { MinHeight = 58, Children = { CreateIcons(orb.Choice.Items) } };
-        var cost = CreatePrice(price, 17, 22);
+        var content = new DockPanel { MinHeight = 58, Children = { CreateIcons(isFree ? [MaterialOf(item, orb.Choice.Marked!)] : orb.Choice.Items) } };
+        var cost = isFree ? new StackPanel() : CreatePrice(price, 17, 22);
         cost.HorizontalAlignment = HorizontalAlignment.Right;
         AddRight(content, new Grid { Children = { cost } }, 78);
         AddRight(content, CreateNumber(ChanceText(orb.Chance, orb.HasUnknown), "TextBrush", 21, TextAlignment.Right, 17), 104);
         text.Margin = new Thickness(0, 7, 0, 7);
         content.Children.Add(text);
-        var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = string.Join(" + ", orb.Choice.Items) };
-        AutomationProperties.SetName(button, string.Join(" + ", orb.Choice.Items));
+        var button = new Button { Style = (Style)FindResource("RowButton"), Content = content, ToolTip = label };
+        AutomationProperties.SetName(button, label);
         button.Click += (_, _) => ShowChoice(orb.Choice);
         Rows.Children.Add(button);
     }
@@ -625,7 +632,7 @@ internal sealed partial class AffixPage : OverlayPage
     {
         _tab.Orb = choice.Orb.Label;
         _tab.OpenMod = null;
-        _tab.Strength = choice.Strength is { } strength ? choice.Orb.Strengths.ToList().IndexOf(strength) : 0;
+        _tab.Strength = choice.Strength?.Label;
         _tab.Omen = choice.Omen?.Label;
         _tab.Lord = choice.Lord?.Label;
         _tab.Essence = choice.Essence ?? _tab.Essence;
@@ -979,7 +986,7 @@ internal sealed partial class AffixPage : OverlayPage
         _tab.Picking = null;
         _tab.OpenMod = null;
         // Ohne Angabe meint Claude die erste
-        _tab.Strength = Math.Max(0, orb.Strengths.ToList().FindIndex(option => Same(option.Label, step.Strength)));
+        _tab.Strength = (orb.Strengths.FirstOrDefault(option => Same(option.Label, step.Strength)) ?? orb.Strengths.FirstOrDefault())?.Label;
         _tab.Omen = orb.Omens.FirstOrDefault(option => Same(option.Label, step.Omen))?.Label;
         _tab.Lord = orb.Lords?.FirstOrDefault(option => Same(option.Label, step.Lord))?.Label;
         if (step.Essence is { } essence)

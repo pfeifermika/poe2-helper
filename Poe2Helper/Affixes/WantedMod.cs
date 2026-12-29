@@ -24,11 +24,11 @@ internal sealed record WantedMod(
     public static IReadOnlyList<WantedMod> AllFor(AffixItem item)
     {
         var bone = CraftingOrbs.BoneItemFor(item.Pool.Class);
-        var vial = CraftingOrbs.VialItemFor(item.Pool.Class);
+        var vials = CraftingOrbs.VialsFor(item.Pool.Class);
         var specials = CraftingOrbs.LaterEssencesFor(item).Select(mod => (Mod: mod, Item: mod.Source))
-            .Concat(item.Pool.Specials
-                .Where(mod => mod.Source is SpecialMod.BoneSource or SpecialMod.BloodSource && mod.Level <= item.Level)
-                .Select(mod => (Mod: mod, Item: mod.Source == SpecialMod.BoneSource ? bone : vial)))
+            .Concat(item.Pool.Specials.Where(mod => mod.Source == SpecialMod.BoneSource && mod.Level <= item.Level).Select(mod => (Mod: mod, Item: bone)))
+            .Concat(item.Pool.Specials.Where(mod => mod.Source == SpecialMod.BloodSource && mod.Level <= item.Level)
+                .SelectMany(mod => vials.Where(vial => mod.ComesFrom(vial.Label)).Select(vial => (Mod: mod, vial.Item))))
             .ToLookup(entry => entry.Mod.Key);
 
         var rollable = item.Pool.Mods

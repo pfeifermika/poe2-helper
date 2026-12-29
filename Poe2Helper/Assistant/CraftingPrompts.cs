@@ -24,8 +24,10 @@ internal sealed class CraftingPrompts
         Gibt es weder goalMods noch isUnwanted, keine Schritte und in text, dass er zuerst oben im Fenster Mods wählen soll.
         Ohne isUnwanted nur Schritte ohne keepLoss, also freie Plätze füllen. Ist dann nichts möglich, keine Schritte
         und in text, dass er zuerst ankreuzen soll, was weg kann. Schlag dafür keinen Mod vor.
-        Gibt es isUnwanted und essenceGoals, hat der Spieler diese Essenzen bewusst gewählt. Je Mod mit isUnwanted kommt eine davon als eigener Schritt
-        in den Plan, die günstigste zuerst, auch wenn ihr Risiko hoch ist. Forgemark nur für die isUnwanted, die dann übrig sind.
+        Gibt es isUnwanted und essenceGoals, hat der Spieler diese Essenzen bewusst gewählt. Genau eine davon kommt als eigener Schritt
+        in den Plan, die günstigste, auch wenn ihr Risiko hoch ist. Mehr geht nicht: Ein Item hat höchstens einen Mod aus Essenz oder Alloy.
+        Gibt es mehrere essenceGoals oder schon einen Mod mit isCrafted, sag in note, dass unsicher ist, ob eine weitere Essenz die erste ersetzt.
+        Forgemark nur für die isUnwanted, die dann übrig sind.
         idea: die beste Möglichkeit außerhalb der Markierungen, die zu diesem Item passt, z. B. ein starker anderer Mod,
         eine Essenz oder Desecration, mit Orb und Mod. Nur null, wenn wirklich nichts passt.
         """;
@@ -47,6 +49,8 @@ internal sealed class CraftingPrompts
         Bei mehreren Schritten rechne den nächsten mit removed und added, den Mod aus Forgemark mit reforged.
         Gibt es mehr goalMods als Plätze oder schließen sie sich aus, sind es Alternativen: Je Platz reicht einer davon.
         Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben.
+        Mit isMark auf dem Item fehlt noch der Reforge (orb Reforge), er kostet nichts mehr.
+        Nie zwei Essenzen oder Alloys als sicheren Plan: Ob die zweite die erste ersetzt, ist nicht bekannt.
         Chancen nur aus compare_orbs und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
         Was dort fehlt oder unbekannt ist, als unbekannt nennen.
         """;
@@ -73,6 +77,8 @@ internal sealed class CraftingPrompts
         Gibt es mehr goalMods als Plätze oder schließen sie sich aus, sind es Alternativen: Je Platz reicht einer davon.
         Dass ein vorhandener Mod nicht dabei ist, heißt nie, dass er schlecht ist oder weg kann.
         Orbs, die Mods wegnehmen, kommen vor den Exalts.
+        Steht ein Mod mit isMark auf dem Item, fehlt noch der Reforge, das ist der orb Reforge ohne weitere Kosten. Der Spieler hat das Mark selbst gesetzt.
+        Nie zwei Essenzen oder Alloys als sicheren Plan: Ob die zweite die erste ersetzt, ist nicht bekannt.
         Antworte auf Deutsch im vorgegebenen Format, ohne Markdown.
         Der Spieler kennt die Feldnamen der Werkzeuge nicht, schreib nie z. B. essenceGoals, goalMods oder isUnwanted.
         text: so kurz wie möglich, das liest jemand nebenbei im Spiel.
@@ -84,7 +90,7 @@ internal sealed class CraftingPrompts
         title: Orb mit Stärke und Omen, kurz, z. B. "Greater Exalted + Dextral Exaltation".
         detail: was der Schritt bringt, höchstens acht Wörter.
         chance: goalChance in Prozent, null wenn unbekannt. Kommt derselbe Orb direkt nochmal, dafür chanceAfterHit.
-        risk: keepLoss des Schritts in Prozent, null wenn es keins gibt.
+        risk: keepLoss des Schritts in Prozent, null wenn es keins gibt. Bei keepLossUnknown null, dann das Risiko in note nennen.
         cost: Kosten pro Versuch, z. B. "2,26 Chaos Orb".
         items: die genauen Namen aus costItems.
         orb, strength, omen, lord, essence, markedMod: genau wie in current_item, damit die App den Schritt auswählen kann.

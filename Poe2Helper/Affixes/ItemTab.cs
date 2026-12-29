@@ -17,7 +17,7 @@ internal sealed class ItemTab
     public HashSet<AffixIdentity> Unwanted { get; private set; } = [];
     public AffixIdentity? Marked { get; set; }
     public string Orb { get; set; } = NextOrb;
-    public int Strength { get; set; }
+    public string? Strength { get; set; }
     public string? Omen { get; set; }
     public string? Lord { get; set; }
     public SpecialMod? Essence { get; set; }
@@ -50,7 +50,8 @@ internal sealed class ItemTab
             || choices.Exists(mod => mod.Kind == affix.Kind && affix.Groups.Any(group => mod.Groups.Contains(group))));
     }
 
-    public IEnumerable<ItemAffix> Kept => Item?.Affixes.Where(affix => !Unwanted.Contains(affix.Identity)) ?? [];
+    // Ein Mark ist noch kein Mod, für den Platz lässt sich noch einer wählen
+    public IEnumerable<ItemAffix> Kept => Item?.Affixes.Where(affix => !affix.IsMark && !Unwanted.Contains(affix.Identity)) ?? [];
 
     public IReadOnlyList<string> UnwantedKeys =>
         Item?.Affixes.Where(affix => Unwanted.Contains(affix.Identity)).Select(affix => affix.Key).ToList() ?? [];
@@ -71,8 +72,7 @@ internal sealed class ItemTab
 
     public void Read(AffixItem item)
     {
-        // Ein Fractured Mod kann nicht mehr weg
-        var removable = item.Affixes.Where(affix => !affix.IsFractured).ToList();
+        var removable = item.Affixes.Where(affix => affix.CanBeUnwanted).ToList();
         if (Item is { } old)
         {
             var before = old.Affixes.Select(affix => affix.Identity).ToHashSet();

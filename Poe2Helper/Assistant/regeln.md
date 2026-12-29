@@ -7,7 +7,8 @@ Stand: Patch 1.0, Liga Conquerors of Wraeclast (Dezember 2026). „Unbestätigt�
 - Magic: höchstens 1 Prefix und 1 Suffix. Rare: höchstens 3 und 3. Juwelen: 2 und 2 (Annahme der App).
 - Dieselbe Mod-Gruppe kann nicht zweimal auf einem Item sein.
 - Ein Tier kann nur kommen, wenn Item Level ≥ Level des Tiers.
-- Greater und Perfect Orbs schließen Tiers unter einem Mindestlevel aus, die übrigen Gewichte bleiben im Verhältnis gleich: Exalted, Chaos und Regal 35 und 50, Transmutation und Augmentation 44 und 70.
+- Greater und Perfect Orbs schließen Tiers unter einem Mindestlevel aus, die übrigen Gewichte bleiben im Verhältnis gleich: Exalted, Chaos und Regal 35 und 50, Transmutation und Augmentation 44 und 70. Auf Items mit kleinerem Item Level gehen sie nicht.
+- Hat eine Mod-Art kein Tier ab dem Mindestlevel, kann sie trotzdem kommen. Dass es dann ihr höchstes Tier ist, sagen nur Spieler (unbestätigt), die App rechnet so.
 - Gewichte stammen von poe2db (Schätzungen aus Tests). Fehlt ein Gewicht, ist die Chance unbekannt. Die App lässt solche Mods aus der Summe, die anderen Chancen sind dann etwas zu hoch.
 
 ## Currency
@@ -34,46 +35,56 @@ Ein Omen im Inventar wirkt auf die nächste passende Currency und wird verbrauch
 |---|---|---|
 | Exalted Orb | Sinistral / Dextral Exaltation | fügt nur einen Prefix bzw. Suffix hinzu |
 | | Greater Exaltation | fügt 2 Mods hinzu |
-| | Homogenising Exaltation | fügt einen Mod vom selben Typ wie ein vorhandener hinzu |
+| | Homogenising Exaltation | fügt einen Mod vom selben Typ wie ein vorhandener hinzu. Nur noch in Standard |
 | | Catalysing Exaltation | verbraucht die Catalyst-Qualität, passende Mods werden wahrscheinlicher |
-| Regal Orb | Sinistral / Dextral Coronation | nur Prefix bzw. Suffix |
+| Regal Orb | Sinistral / Dextral Coronation (*) | nur Prefix bzw. Suffix |
 | Chaos Orb | Sinistral / Dextral Erasure | entfernt nur einen Prefix bzw. Suffix |
 | | Whittling | entfernt den Mod mit dem niedrigsten Level |
 | Orb of Annulment | Sinistral / Dextral Annulment | entfernt nur einen Prefix bzw. Suffix |
-| | Greater Annulment | entfernt 2 Mods |
+| | Greater Annulment (*) | entfernt 2 Mods |
 | | Light | entfernt nur Desecrated Mods |
-| Orb of Alchemy | Sinistral / Dextral Alchemy | maximale Zahl an Prefixen bzw. Suffixen |
+| Orb of Alchemy | Sinistral / Dextral Alchemy (*) | maximale Zahl an Prefixen bzw. Suffixen |
 | Perfect Essence, Alloy | Sinistral / Dextral Crystallisation | entfernt nur einen Prefix bzw. Suffix |
 | Bone | Sinistral / Dextral Necromancy | nur Prefix bzw. Suffix |
-| | Sovereign / Liege / Blackblooded | garantiert einen Mod von Ulaman / Amanamu / Kurgal |
+| | Sovereign / Liege / Blackblooded | garantiert einen Mod von Ulaman / Amanamu / Kurgal. Nicht auf Rüstung und Juwelen. Ungeklärt: Gürtel (laut Wiki ja, laut Spieltext nein) und Köcher (keine Quelle) |
 | | Abyssal Echoes | Optionen beim Aufdecken einmal neu würfeln |
 | | Putrefaction | ersetzt alle Mods durch bis zu 6 verborgene und korrumpiert |
-| Divine Orb | Sanctification | heiligt ein Rare, Werte etwa 78–122 % (unbestätigt), danach kaum noch Crafting |
+| Divine Orb | Sanctification | heiligt ein Rare, Werte 78–122 %, danach kaum noch Crafting |
+
+(*) Droppen laut Guides nicht mehr und fehlen im Markt der Liga, also nicht einplanen.
+
+Der Recombinator ist seit Patch 0.5.0 abgeschaltet.
 
 ## Essenzen und Alloys
 
 - Lesser, normal und Greater: Magic → Rare mit garantiertem Mod.
 - Perfect, Corrupted und Alloys: auf Rares. Entfernen einen zufälligen Mod und fügen den garantierten hinzu. Crystallisation-Omen wählt die Seite, von der entfernt wird.
-- Ist die Seite des garantierten Mods voll, muss der entfernte Mod von dieser Seite kommen.
+- Ist die Seite des garantierten Mods voll, muss der entfernte Mod von dieser Seite kommen. Laut Maxroll kommt er immer von dort (unbestätigt, der Item-Text sagt nur „random“), die App rechnet ohne Omen mit allen Mods.
+- Ein Item hat höchstens einen Crafted Mod, und Essenzen und Alloys bringen einen. Ob eine zweite Essenz den ersten ersetzt oder gar nicht geht, ist nicht bekannt. Ebenso, ob der kopierte Text Crafted Mods kennzeichnet: Die App erkennt nur Mods, die es allein aus Essenz oder Alloy gibt.
 - Eine Essenz geht nicht, wenn ihr Mod schon drauf ist.
 - Essence of the Breach: Der Mod ist fractured und crafted zugleich, das Item kann nicht mehr reforged werden.
-- Essence of the Abyss: setzt ein Mark, das bei der nächsten Desecration zu einem stärkeren verborgenen Mod wird.
+- Essence of the Abyss: setzt ein Mark, das bei der nächsten Desecration immer zu einem stärkeren verborgenen Mod wird, dabei fällt kein anderer Mod weg. Dass er auf derselben Seite liegt, nimmt die App an.
 
 ## Desecration (Abyss)
 
 - Bones: Jawbone für Waffen und Köcher, Rib für Rüstung, Collarbone für Amulett, Ring und Gürtel, Cranium für Juwelen.
 - Gnawed nur bis Item Level 64, Ancient mit Mindestlevel 40.
 - Der Bone fügt einen verborgenen Mod hinzu, er belegt schon einen Platz. Aufgedeckt wird im Well of Souls: 1 von 3 Optionen wählen. Dort können auch normale Mods kommen, außer ein Lord-Omen garantiert einen Lord-Mod.
-- Ein Bone geht nicht auf volle Items. Desecrated Mods lassen sich nicht fracturen.
+- Auf vollen Items fällt dabei ein zufälliger Mod weg. Von welcher Seite, ist nicht bekannt, deshalb nennt die App keine Chance. Sicherer: vorher selbst Platz schaffen.
+- Nur ein Desecrated Mod pro Item, mit einem drauf geht kein zweiter Bone. Ausnahme laut poe2db: Omen of Putrefaction.
+- Desecrated Mods lassen sich nicht fracturen.
 - Body Armour, Handschuhe, Stiefel und Helm haben keine Desecrated Prefixe.
 
 ## Liga: Reforging Bench, Forgemarks, Bloodvials
 
 - Ein Mark kommt auf einen gewählten Mod eines Rares. Beim Reforge wird jeder markierte Mod durch einen zufälligen Mod derselben Seite ersetzt, der danach fractured ist. Man wählt, was weggeht, nicht was kommt.
-- Forgemarks: Iron für Waffen, Hide für Rüstung und Gürtel, Gold für Ringe und Amulette, Raw Bloodstone für Juwelen. Greater mit Mindestlevel 35, Perfect 50.
-- Nur ein Reforge pro Item. Mehrere Marks sind möglich, aber alle vor dem Reforge. Die App rechnet mit einem.
+- Forgemarks: Iron für Waffen, Hide für Rüstung und Gürtel, Gold für Ringe und Amulette, Raw Bloodstone für Juwelen. Die einfachen gehen nur bis Item Level 64, Raw Bloodstone immer. Greater mit Mindestlevel 35, Perfect 50.
+- Nur ein Reforge pro Item. Mehrere Forgemarks sind möglich, aber alle vor dem Reforge. Die App rechnet jedes für sich.
+- Ein gesetztes Mark steht auf dem Item, bis es am Bench reforged wird. Es belegt den Platz, ist aber noch kein Mod. Ob Chaos oder Annulment es entfernen können, ist nicht bekannt.
+- Desecrated Mods lassen sich laut Guides nicht markieren.
 - Items mit Fractured Mod (Fracturing Orb, Essence of the Breach) gehen nicht an den Bench.
-- Bloodvial: nur auf einen Suffix, ergibt einen „of Blood“-Mod ab Item Level 65, der sonst nicht kommt. Nur einer pro Item (unbestätigt). Gewichte unbekannt, die App rechnet alle gleich.
+- Bloodvial: nur auf einen Suffix, ergibt einen „of Blood“-Mod ab Item Level 65, der sonst nicht kommt. Nur ein Bloodmark pro Item. Gewichte unbekannt, die App rechnet alle gleich.
+- Komaki für Waffen, Eldra für Rüstung, Rithva für Ringe und Amulette, Sevira für Gürtel und Amulette. Auf Amuletten bringen Rithva und Sevira verschiedene Mods, die Aufteilung ist aus den Spieldaten abgeleitet.
 - Upgrading Marks (Sanguar Resin, Thread, Oil) verbessern einen Mod um ein Tier, nur bis Item Level 35.
 
 ## Bewährte Wege

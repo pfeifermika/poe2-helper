@@ -19,7 +19,7 @@ internal static class OrbComparison
         foreach (var omen in orb.Omens.Cast<OrbOmen?>().Prepend(null))
         foreach (var lord in (orb.Lords ?? []).Cast<OrbOmen?>().Prepend(null))
         foreach (var essence in orb.Effect == OrbEffect.Essence ? CraftingOrbs.EssencesFor(item) : [null!])
-        foreach (var marked in orb.Effect is OrbEffect.Reforge or OrbEffect.Bloodmark
+        foreach (var marked in orb.NeedsMarked
             ? item.Affixes.Where(affix => CraftingOrbs.CanMark(orb, affix)) : [null!])
         {
             var choice = new OrbChoice(orb, strength, omen, lord, essence, marked);
@@ -117,7 +117,7 @@ internal static class OrbComparison
         }
         return item.Pool.Specials.FirstOrDefault(mod => mod.Level <= item.Level && Matches(mod.Kind, mod.Name, name)) is { } special
             ? new ItemAffix(special.Kind, special.Name, special.Text, special.Tier, special.Level, special.Groups,
-                special.Source is SpecialMod.BloodSource or SpecialMod.BreachSource, special.Source)
+                special.Source is SpecialMod.BloodSource or SpecialMod.BreachSource, special.Source, special.Source == SpecialMod.BoneSource)
             : null;
     }
 }

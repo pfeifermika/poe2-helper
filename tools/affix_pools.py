@@ -33,8 +33,13 @@ PAGES = {
 }
 ARMOUR_PAGES = {"Body Armour": "Body_Armours", "Helmet": "Helmets", "Gloves": "Gloves", "Boots": "Boots"}
 ATTRIBUTE_TAG = re.compile(r"(str|dex|int)(_(dex|int))*_armour")
-# Mods, die nicht normal rollen, aber auf Items vorkommen: Genesis Tree und Bloodmarks
-OTHER_TAGS = ("genesis_tree_minion", "genesis_tree_caster")
+# Mods vom Genesis Tree rollen nicht normal
+GENESIS_TAGS = ("genesis_tree_minion", "genesis_tree_caster")
+GENESIS_ITEMS = {"ring", "belt"}
+
+# Welches Bloodvial einen Mod bringt, steht nur in den Tags: Ringe haben nur "maraketh", Gürtel nur "vampire", Amulette beide
+VIALS = {"conquerors_karui_mod": "Komaki", "conquerors_ezomyte_mod": "Eldra",
+         "conquerors_maraketh_mod": "Rithva", "conquerors_vampire_mod": "Sevira"}
 
 # poe2db schreibt 1, wenn das Gewicht nicht bekannt ist
 UNKNOWN_WEIGHT = 1
@@ -135,8 +140,8 @@ def build_pool(mods, base, weights, essences):
         elif mod["domain"] == "desecrated" and can_spawn(mod, tags):
             specials.append(special(mod, "Bone"))
         elif mod["domain"] == "conquerors" and can_spawn(mod, tags):
-            specials.append(special(mod, "Blood"))
-        elif (mod["domain"] == base["domain"] and can_spawn(mod, tags.union(OTHER_TAGS))
+            specials.append(special(mod, "Blood") | {"Vials": [VIALS[tag] for tag in mod["implicit_tags"] if tag in VIALS]})
+        elif (mod["domain"] == base["domain"] and tags & GENESIS_ITEMS and can_spawn(mod, tags.union(GENESIS_TAGS))
               or mod["domain"] == "desecrated" and tags & BREACH_ITEMS and can_spawn(mod, tags | {BREACH_TAG})):
             specials.append(special(mod, "Other"))
 

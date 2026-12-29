@@ -23,15 +23,29 @@ internal static class ModKey
 internal sealed record AffixIdentity(string Kind, string Name, int? Tier);
 
 // Level und Groups fehlen, wenn der Mod noch verborgen oder unbekannt ist
+// IsMark: ein Forgemark oder Bloodmark, aus dem erst der Reforging Bench einen Mod macht
 internal sealed record ItemAffix(
     string Kind, string Name, string Text, int? Tier, int? Level, IReadOnlyList<string> Groups, bool IsFractured,
-    string? Source = null)
+    string? Source = null, bool IsDesecrated = false, bool IsMark = false)
 {
+    public const string Bloodmark = "Bloodmark";
+
     public AffixIdentity Identity => new(Kind, Name, Tier);
 
     public string Key => ModKey.Of(Kind, Name);
 
     public bool IsBlood => Source == SpecialMod.BloodSource;
+
+    // Ein Fractured Mod kann nicht mehr weg, ein Mark wird beim Reforge ohnehin zu einem Mod
+    public bool CanBeUnwanted => !IsFractured && !IsMark;
+
+    public bool IsBloodmark => IsMark && Name == Bloodmark;
+
+    // Im Spiel heißt die Zeile „Bears the Mark of the Abyssal Lord“
+    public bool IsLordMark => Text.Contains("Mark of the Abyssal Lord", StringComparison.Ordinal);
+
+    // Nur bei Mods, die allein aus einer Essenz oder einem Alloy kommen
+    public bool IsCrafted => Source is not null && SpecialMod.IsEssenceSource(Source);
 }
 
 // Ein kopiertes Item mit seinen Affixen
@@ -112,9 +126,13 @@ internal sealed partial record AffixItem(
             var kind = header.Groups["kind"].Value;
             int? tier = header.Groups["tier"].Success ? int.Parse(header.Groups["tier"].Value) : null;
             var isFractured = header.Groups["origin"].Value.Contains("Fractured", StringComparison.Ordinal);
-            affixes.Add(text is ["Desecrated Prefix" or "Desecrated Suffix"]
-                ? new ItemAffix(kind, "Verborgen", text[0], null, null, [], isFractured)
-                : Identify(pool, kind, tier, text, isFractured));
+            var isDesecrated = header.Groups["origin"].Value.Contains("Desecrated", StringComparison.Ordinal);
+            affixes.Add(text switch
+            {
+                ["Desecrated Prefix" or "Desecrated Suffix"] => new ItemAffix(kind, "Verborgen", text[0], null, null, [], isFractured, IsDesecrated: true),
+                [var mark] when MarkPattern().IsMatch(mark) => new ItemAffix(kind, mark, mark, null, null, [], false, IsMark: true),
+                _ => Identify(pool, kind, tier, text, isFractured) with { IsDesecrated = isDesecrated },
+            });
         }
         return affixes;
     }
@@ -157,6 +175,10 @@ internal sealed partial record AffixItem(
 
     [GeneratedRegex(@"^\{ (?<origin>.*?)(?<kind>Prefix|Suffix) Modifier(?: ""[^""]*"")?(?: \(Tier: (?<tier>\d+)\))?")]
     private static partial Regex HeaderPattern();
+
+    // Wie ein Bloodmark im Text steht, ist angenommen
+    [GeneratedRegex(@"^((Greater |Perfect )?Forgemark|Bloodmark)$")]
+    private static partial Regex MarkPattern();
 
     [GeneratedRegex(@"\([^)]*\)")]
     private static partial Regex RangePattern();
