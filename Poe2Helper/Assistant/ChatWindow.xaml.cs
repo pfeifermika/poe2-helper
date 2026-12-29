@@ -84,6 +84,15 @@ internal sealed partial class ChatWindow : SideWindow
         public CancellationTokenSource? Running { get; set; }
         public bool IsUnread { get; set; }
         public string Draft { get; set; } = "";
+        public AffixItem? Item { get; set; }
+        public List<(RadioButton Button, CraftStep Step)> Steps { get; } = [];
+
+        // Nach dem Craften gehen andere Schritte als vorher
+        public void UpdateSteps()
+        {
+            foreach (var (button, step) in Steps)
+                button.IsEnabled = Item is not null && StepNames.Find(Item, step) is not null;
+        }
     }
 
     protected override WindowOffset? SavedPosition
@@ -159,12 +168,15 @@ internal sealed partial class ChatWindow : SideWindow
         : TalkState.None;
 
     // Ein anderes Item hat sein eigenes Gespräch, das bisherige arbeitet weiter
-    public void SwitchItem(ItemNotes notes)
+    public void SwitchItem(ItemNotes notes, AffixItem? item = null)
     {
-        if (notes == _talk.Notes)
-            return;
-        Rest(_talk);
-        Show(_talks.TryGetValue(notes, out var known) ? known : Restore(notes));
+        if (notes != _talk.Notes)
+        {
+            Rest(_talk);
+            Show(_talks.TryGetValue(notes, out var known) ? known : Restore(notes));
+        }
+        _talk.Item = item;
+        _talk.UpdateSteps();
     }
 
     private Talk Restore(ItemNotes notes)
@@ -176,7 +188,7 @@ internal sealed partial class ChatWindow : SideWindow
         {
             talk.Panel.Children.Add(CreateQuestion(entry.Question));
             if (entry.Answer is { } answer)
-                ShowAnswer(talk.Panel, answer);
+                ShowAnswer(talk, talk.Panel, answer);
             else
                 talk.Panel.Children.Add(CreateText("Abgebrochen.", "MutedBrush"));
         }
@@ -224,7 +236,7 @@ internal sealed partial class ChatWindow : SideWindow
         notes.SessionId = null;
         notes.Asked = null;
         _saveTalks();
-        Show(_talks[notes] = new Talk(notes));
+        Show(_talks[notes] = new Talk(notes) { Item = _talk.Item });
         Input.Focus();
     }
 
@@ -339,7 +351,7 @@ internal sealed partial class ChatWindow : SideWindow
             entry.Answer = answer;
             progress.Finish();
             work.Remove();
-            ShowAnswer(talk.Panel, answer);
+            ShowAnswer(talk, talk.Panel, answer);
             if (item is not null && notes.Item is { } now && !now.IsSameItem(item))
                 talk.Panel.Children.Add(CreateText("Das Item hat sich inzwischen geändert.", "MutedBrush"));
         }
@@ -386,22 +398,27 @@ internal sealed partial class ChatWindow : SideWindow
         }
     }
 
-    private void ShowAnswer(StackPanel messages, ClaudeAnswer answer)
+    private void ShowAnswer(Talk talk, StackPanel messages, ClaudeAnswer answer)
     {
         if (!string.IsNullOrWhiteSpace(answer.Text))
             messages.Children.Add(CreateText(answer.Text.Trim(), "TextBrush"));
         if (answer.Steps is { Count: > 0 } steps)
-            ShowSteps(messages, steps, answer);
+            ShowSteps(talk, messages, steps, answer);
         if (!string.IsNullOrWhiteSpace(answer.Idea))
             messages.Children.Add(CreateText($"Auch interessant: {answer.Idea.Trim()}", "TextBrush"));
     }
 
-    private void ShowSteps(StackPanel messages, IReadOnlyList<CraftStep> steps, ClaudeAnswer answer)
+    private void ShowSteps(Talk talk, StackPanel messages, IReadOnlyList<CraftStep> steps, ClaudeAnswer answer)
     {
         var plan = new StackPanel { Margin = new Thickness(-10, 10, -10, 0) };
         var group = Guid.NewGuid().ToString();
         foreach (var step in steps)
-            plan.Children.Add(CreateStep(step, group));
+        {
+            var button = CreateStep(step, group);
+            talk.Steps.Add((button, step));
+            plan.Children.Add(button);
+        }
+        talk.UpdateSteps();
         if (!string.IsNullOrWhiteSpace(answer.Total))
         {
             var total = new Grid { Margin = new Thickness(10, 4, 10, 0) };
@@ -475,8 +492,7 @@ internal sealed partial class ChatWindow : SideWindow
         Grid.SetColumn(numbers, 2);
         grid.Children.Add(numbers);
 
-        var canShow = step.Orb is not null && !CraftingOrbs.IsExtraStep(step.Orb, step.Omen, step.Essence, step.Items);
-        var button = new RadioButton { Content = grid, GroupName = group, Style = (Style)FindResource("StepButton"), IsEnabled = canShow };
+        var button = new RadioButton { Content = grid, GroupName = group, Style = (Style)FindResource("StepButton") };
         button.Click += (_, _) => StepChosen?.Invoke(step);
         return button;
     }

@@ -124,7 +124,7 @@ internal sealed class AffixCheck : IDisposable
         }
         _tab = _tabs.MinBy(tab => _memory.RankOf(tab.Notes));
         if (_tab is not null)
-            _chat.SwitchItem(_tab.Notes);
+            _chat.SwitchItem(_tab.Notes, _tab.Item);
     }
 
     private ItemTab AddTab(ItemNotes notes)
@@ -170,7 +170,7 @@ internal sealed class AffixCheck : IDisposable
         _tab = tab;
         _memory.Use(tab.Notes);
         SaveItem();
-        _chat.SwitchItem(tab.Notes);
+        _chat.SwitchItem(tab.Notes, tab.Item);
         ShowTabs(isRead);
     }
 

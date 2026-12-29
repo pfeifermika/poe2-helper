@@ -980,24 +980,19 @@ internal sealed partial class AffixPage : OverlayPage
     // Übernimmt Orb, Stärke und Omen eines Schritts von Claude, wenn es ihn hier gibt
     public void ShowStep(CraftStep step)
     {
-        if (_tab.Item is not { } item || CraftingOrbs.IsExtraStep(step.Orb, step.Omen, step.Essence, step.Items) || CraftingOrbs.For(item).FirstOrDefault(orb => Same(orb.Label, step.Orb)) is not { } orb)
+        if (_tab.Item is not { } item || StepNames.Find(item, step) is not { } choice)
             return;
-        _tab.Orb = orb.Label;
+        _tab.Orb = choice.Orb.Label;
         _tab.Picking = null;
         _tab.OpenMod = null;
-        // Ohne Angabe meint Claude die erste
-        _tab.Strength = (orb.Strengths.FirstOrDefault(option => Same(option.Label, step.Strength)) ?? orb.Strengths.FirstOrDefault())?.Label;
-        _tab.Omen = orb.Omens.FirstOrDefault(option => Same(option.Label, step.Omen))?.Label;
-        _tab.Lord = orb.Lords?.FirstOrDefault(option => Same(option.Label, step.Lord))?.Label;
-        if (step.Essence is { } essence)
-            _tab.Essence = CraftingOrbs.EssencesFor(item).FirstOrDefault(option => option.Source.Contains(essence, StringComparison.OrdinalIgnoreCase)) ?? _tab.Essence;
-        if (step.MarkedMod is { } mod)
-            _tab.Marked = item.Affixes.FirstOrDefault(affix => Same(affix.Name, mod))?.Identity ?? _tab.Marked;
+        _tab.Strength = choice.Strength?.Label;
+        _tab.Omen = choice.Omen?.Label;
+        _tab.Lord = choice.Lord?.Label;
+        _tab.Essence = choice.Essence ?? _tab.Essence;
+        _tab.Marked = choice.Marked?.Identity ?? _tab.Marked;
         Scroller.ScrollToTop();
         Refresh();
     }
-
-    private static bool Same(string label, string? wanted) => wanted is not null && label.Equals(wanted.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private RadioButton CreateChoice(string style, object content, bool isChecked, Action choose)
     {

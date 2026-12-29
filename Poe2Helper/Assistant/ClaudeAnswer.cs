@@ -56,6 +56,10 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
                 var isWhatIf = input.ValueKind == JsonValueKind.Object && new[] { "removed", "added" }.Any(name =>
                     input.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0);
                 return isWhatIf ? ("Rechnet den nächsten Schritt", "Nächsten Schritt gerechnet") : ("Vergleicht alle Orbs", "Alle Orbs verglichen");
+            case "craft_path":
+                return ("Spielt ganze Wege durch", "Ganze Wege gerechnet");
+            case "item_values":
+                return ("Rechnet Schaden und Defences", "Schaden und Defences gerechnet");
             case "orb_outcomes":
                 var orb = string.Join(" ", new[] { Read("strength"), Read("orb") }.Where(part => !string.IsNullOrEmpty(part)));
                 var extra = new[] { Read("omen"), Read("lord"), Read("essence"), Read("markedMod") }.Where(part => !string.IsNullOrEmpty(part));

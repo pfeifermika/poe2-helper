@@ -274,6 +274,10 @@ internal static class AffixOdds
             .ToList());
     }
 
+    // Alle Mods der Basis mit den Tiers, die ein Orb mit diesem Mindestlevel bringen kann
+    public static IReadOnlyList<(PoolMod Mod, IReadOnlyList<PoolTier> Tiers)> DrawableFor(AffixItem item, int minLevel) =>
+        DrawFrom(item, [], [.. AffixKind.All], minLevel).Mods;
+
     // Ein Mindestlevel schließt keine Mod-Art ganz aus. Dass dann ihr höchstes Tier kommt, sagen nur Spieler.
     private static IReadOnlyList<PoolTier> TiersOf(PoolMod mod, int itemLevel, int minLevel)
     {

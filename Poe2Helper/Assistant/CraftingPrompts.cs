@@ -41,17 +41,18 @@ internal sealed class CraftingPrompts
         such dir auch eigene goals. Freie Plätze zuerst. Ohne isUnwanted nur Wege ohne keepLoss.
         Ist dann nichts möglich, keine Schritte und in text, wofür das Item taugt und dass er zuerst ankreuzen soll, was weg kann.
         Schlag dafür keinen Mod vor.
-        text: sonst wofür das Item taugt und was am meisten bringt. total null. note: wann man besser aufhört. idea null.
+        text: sonst wofür das Item taugt und was am meisten bringt. total null. note: immer nur, wann man besser aufhört. idea null.
         """;
 
     private const string Rules = """
         Hol dir zuerst das Item mit current_item, den Vergleich mit compare_orbs und lies crafting_rules.
-        Bei mehreren Schritten rechne den nächsten mit removed und added, den Mod aus Forgemark mit reforged.
         Gibt es mehr goalMods als Plätze oder schließen sie sich aus, sind es Alternativen: Je Platz reicht einer davon.
+        Mehrere Schritte spiel mit craft_path durch, alle Wege in einem Aufruf. Einzelne mit removed und added, den Mod aus Forgemark mit reforged.
+        Nenn beim ganzen Weg Chance, averageCost und cost90. Schaden und Defences nur aus item_values.
         Nur Mods mit isUnwanted dürfen weg, alle anderen sollen bleiben.
         Mit isMark auf dem Item fehlt noch der Reforge (orb Reforge), er kostet nichts mehr.
         Nie zwei Essenzen oder Alloys als sicheren Plan: Ob die zweite die erste ersetzt, ist nicht bekannt.
-        Chancen nur aus compare_orbs und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
+        Chancen nur aus compare_orbs, craft_path und orb_outcomes, Preise nur aus prices oder dem cost von orb_outcomes, nichts schätzen.
         Was dort fehlt oder unbekannt ist, als unbekannt nennen.
         """;
 
@@ -72,7 +73,10 @@ internal sealed class CraftingPrompts
         relativeCost sortiert nur. Was mehrere Exalts kosten und bringen, sagen exaltedUntilFull und chanceUntilFull.
         Steht goalChanceLow dabei, ist goalChance zu hoch und goalChanceLow nur eine Schätzung: Nenn dann beide, "etwa 23 bis 30 %", ebenso bei chanceUntilFullLow.
         Steht ein Item in fewSales, ist sein Preis unsicher.
-        Bei mehreren Schritten oder "was, wenn" rechne den nächsten Schritt mit removed und added, den Mod aus Forgemark mit reforged.
+        Für einen Plan mit mehreren Schritten oder einen Vergleich von Wegen danach genau ein craft_path mit den zwei oder drei besten Wegen.
+        Rechne die Schritte dann nicht noch einzeln nach.
+        "Was, wenn" und was nach einem Knochen kommt, rechne mit removed und added, den Mod aus Forgemark mit reforged.
+        Gibt es item_values, kommen Schaden und Defences nur daher, alle Varianten in einem Aufruf.
         Hol das Item bei einer Rückfrage nur neu, wenn die App schreibt, dass es sich geändert hat.
         Chancen und Preise nur aus den Werkzeugen, nichts schätzen. Was fehlt, als unbekannt nennen.
         Passen keine goalMods, such dir die sinnvollsten Mods für das Item als goals.
@@ -94,12 +98,14 @@ internal sealed class CraftingPrompts
         detail: was der Schritt bringt, höchstens acht Wörter. Mit goalChanceLow beginnt es mit "etwa X bis Y %, ".
         chance: goalChance in Prozent, null wenn unbekannt. Kommt derselbe Orb direkt nochmal, dafür chanceAfterHit.
         risk: keepLoss des Schritts in Prozent, null wenn es keins gibt. Bei keepLossUnknown null, dann das Risiko in note nennen.
-        cost: Kosten pro Versuch, z. B. "2,26 Chaos Orb".
+        cost: Kosten pro Versuch, z. B. "2,26 Chaos Orb", bei craft_path steht es bei orbs.
         items: die genauen Namen aus costItems.
         orb, strength, omen, lord, essence, markedMod: genau wie in current_item, damit die App den Schritt auswählen kann.
         Alle null, wenn der Schritt keinen Orb aus current_item nutzt oder Orb oder Omen dort notInApp hat, etwa Omen Greater, Light, Alchemy. items trotzdem füllen, mit dem Omen.
-        total: ungefähre Gesamtkosten der Pflichtschritte in einer Einheit, gerechnet mit costExalted, nur Zahl und Einheit, z. B. "54 Exalted Orb". Ohne Plan null.
+        total: averageCost aus craft_path, ohne craft_path die Summe der Pflichtschritte aus costExalted. In einer Einheit, nur Zahl und Einheit, z. B. "54 Exalted Orb". Ohne Plan null.
         note: größtes Risiko oder wann man aufhört, ein Satz mit höchstens 15 Wörtern. Ohne Plan null.
+        Beim Plan aus craft_path sind das die Chance des ganzen Wegs und cost90, z. B. "Klappt zu 63 %, in 1 von 10 Fällen über 120 Exalted."
+        Steht estimate dabei, nenn in note und total beide Zahlen, z. B. "Klappt zu etwa 24 bis 33 %" und "etwa 166 bis 254 Exalted Orb".
         idea: höchstens 15 Wörter, nur wenn danach gefragt ist, sonst null.
         """;
 
@@ -112,7 +118,9 @@ internal sealed class CraftingPrompts
         Ein Verlauf sagt nichts Sicheres über die Zukunft, nenn eine Prognose immer unsicher.
         Mods: find_mods über alle Basen, auch Flasks, Charms und Vaal-Implicits, mod_pool mit baseItem und search für alle Tiers einer Basis.
         Uniques: uniques. Runen, Soul Cores und Idols: augments. Was ein Begriff, eine Currency oder ein Omen bedeutet: game_text.
-        Chancen nur aus compare_orbs und orb_outcomes. Für ein gedachtes Item gib dort baseItem und itemLevel an.
+        Chancen nur aus compare_orbs, orb_outcomes und craft_path. Für ein gedachtes Item gib dort baseItem und itemLevel an.
+        Ganze Wege und Vergleiche von Wegen: ein craft_path mit allen Wegen, nenn Chance, averageCost und cost90, bei estimate beide Zahlen.
+        Schaden und Defences: item_values.
         Geht es um das Item des Spielers, hol current_item bei jeder solchen Frage neu, es kann ein anderes sein als vorher.
         Dort dürfen nur Mods mit isUnwanted weg, alle anderen sollen bleiben.
         Weiß kein Werkzeug die Antwort, z. B. bei Builds, Drops oder Patch Notes, such im Web.

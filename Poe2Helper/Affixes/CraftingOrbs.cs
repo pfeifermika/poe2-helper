@@ -1,3 +1,5 @@
+using Poe2Helper.ItemCheck;
+
 namespace Poe2Helper.Affixes;
 
 // Finish: der Reforge für ein Mark, das schon auf dem Item ist
@@ -58,9 +60,10 @@ internal static class CraftingOrbs
     private static readonly CraftingOrb Alchemy = new("Alchemy", OrbEffect.Recreate, [new("", "Orb of Alchemy")], []);
     private static readonly CraftingOrb Fracturing = new("Fracturing", OrbEffect.Fracture, [new("", "Fracturing Orb")], []);
     // Crystallisation-Omen wirken laut Text nur auf Alloys, Perfect und Corrupted Essences
+    private static readonly CraftingOrb EssenceOrb = new("Essence", OrbEffect.Essence, [], OmensOf("Crystallisation"));
     private static readonly CraftingOrb LiquidEmotion = new("Liquid Emotion", OrbEffect.Essence, [], []);
 
-    private const int MinFracturable = 4;
+    public const int MinFracturable = 4;
 
     // Nur mit den Stärken, die das Item Level zulässt.
     // isExtended: auch, was nur der Server für Claude kennt, die Seite „Crafting“ zeigt es nicht.
@@ -81,6 +84,33 @@ internal static class CraftingOrbs
             extended.Add(LiquidEmotion);
         return extended;
     }
+
+    // Alles, was auf dieser Basis irgendwann gehen kann, auch wenn das Item dafür erst Magic oder Rare werden muss
+    public static IReadOnlyList<CraftingOrb> PossibleFor(AffixItem item)
+    {
+        var itemClass = item.Pool.Class;
+        List<CraftingOrb> orbs =
+        [
+            Transmutation, Augmentation, Regal, Exalted with { Omens = [.. Exalted.Omens, GreaterExaltation] }, Chaos,
+            Annulment with { Omens = [.. Annulment.Omens, Light] }, Alchemy, Fracturing, EssenceOrb, BoneFor(itemClass),
+            new("Forgemark", OrbEffect.Reforge, ForgemarksFor(itemClass), []),
+            new("Bloodvial", OrbEffect.Bloodmark, VialsFor(itemClass), []),
+            new("Reforge", OrbEffect.Finish, [], []),
+        ];
+        if (item.Pool.Liquids is { Count: > 0 })
+            orbs.Add(LiquidEmotion);
+        return orbs.Select(orb => orb with { Strengths = orb.Strengths.Where(strength => strength.Fits(item.Level)).ToList() }).ToList();
+    }
+
+    // Für Essenzen entscheidet die Essenz selbst
+    public static bool WorksOn(CraftingOrb orb, ItemRarity rarity) => orb.Label switch
+    {
+        "Transmutation" => rarity == ItemRarity.Normal,
+        "Augmentation" or "Regal" => rarity == ItemRarity.Magic,
+        "Alchemy" => rarity is ItemRarity.Normal or ItemRarity.Magic,
+        "Annulment" => rarity is ItemRarity.Magic or ItemRarity.Rare,
+        _ => rarity == ItemRarity.Rare,
+    };
 
     public static bool IsExtra(CraftingOrb orb, OrbOmen? omen) =>
         orb.Label == Alchemy.Label || orb.Label == Fracturing.Label || orb.Label == LiquidEmotion.Label || IsExtraOmen(omen?.Label);

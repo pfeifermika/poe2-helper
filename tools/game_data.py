@@ -1,5 +1,5 @@
 """Baut Poe2Helper/Assistant/game.json aus den Spieldaten von RePoE: Regeltexte, Beschreibungen von Currency und Omen,
-Runen und andere Augments, Mods von Flasks und Charms. Nur der Server für Claude liest die Datei.
+Runen und andere Augments, Mods von Flasks und Charms, Grundwerte von Waffen und Rüstung. Nur der Server für Claude liest die Datei.
 
 Aufruf: python tools/game_data.py [--force]
 --force schreibt die Datei auch, wenn gegenüber der alten auffällig viel fehlt.
@@ -17,6 +17,10 @@ TARGET = Path(__file__).resolve().parent.parent / "Poe2Helper" / "Assistant" / "
 
 ITEM_KINDS = {"StackableCurrency": "Currency", "Omen": "Omen"}
 FLASKS = {"LifeFlask": "Life Flask", "ManaFlask": "Mana Flask", "UtilityFlask": "Charm"}
+
+# Grundwerte einer Basis: Schaden, Millisekunden je Angriff, Crit in Hundertstel Prozent, Defences
+VALUES = {"physical_damage_min": "Min", "physical_damage_max": "Max", "attack_time": "AttackTime", "critical_strike_chance": "Crit",
+          "armour": "Armour", "evasion": "Evasion", "energy_shield": "EnergyShield", "ward": "Ward"}
 
 # Reste aus PoE 1, die in den Daten noch als veröffentlicht gelten
 LEFTOVERS = re.compile(
@@ -92,6 +96,22 @@ def build_flasks(mods, bases):
     return pools
 
 
+def build_bases(bases):
+    result = {}
+    ambiguous = set()
+    for base in bases:
+        values = {VALUES[key]: value for key, value in base["properties"].items() if key in VALUES}
+        for name, value in values.items():
+            if isinstance(value, dict):
+                if value["min"] != value["max"]:
+                    sys.exit(f"{base['name']}: {name} ist nicht fest, der Rechner kennt nur feste Werte.")
+                values[name] = value["max"]
+        # Manche Namen tragen mehrere Basen mit verschiedenen Werten, welche gemeint ist, sagt der Name nicht
+        if values and result.setdefault(base["name"], values) != values:
+            ambiguous.add(base["name"])
+    return {name: values for name, values in sorted(result.items()) if name not in ambiguous}
+
+
 def build():
     by_id = json.loads(load("base_items.min.json"))
     bases = [base for base in by_id.values() if base["release_state"] == "released" and base["name"]]
@@ -102,6 +122,7 @@ def build():
         "Texts": build_texts(json.loads(load("keywords.min.json")), bases),
         "Augments": build_augments(json.loads(load("augments.min.json")), by_id),
         "Flasks": build_flasks(mods, bases),
+        "Bases": build_bases(bases),
     }
 
 
@@ -112,6 +133,7 @@ def count(data):
     return kinds | {
         "Augments": len(data["Augments"]),
         "Wirkungen": sum(len(augment["Effects"]) for augment in data["Augments"]),
+        "Grundwerte": len(data.get("Bases", {})),
     } | {name: sum(len(mod["Tiers"]) for mod in pool["Mods"]) for name, pool in data["Flasks"].items()}
 
 
@@ -141,7 +163,8 @@ def main():
     TARGET.write_text(
         f'{{"Version":{dump(data["Version"])},\n"Texts":[\n{lines(map(dump, data["Texts"]))}\n],\n'
         f'"Augments":[\n{lines(map(dump, data["Augments"]))}\n],\n'
-        f'"Flasks":{{\n{lines(f"{dump(name)}:{dump(pool)}" for name, pool in data["Flasks"].items())}\n}}}}\n',
+        f'"Flasks":{{\n{lines(f"{dump(name)}:{dump(pool)}" for name, pool in data["Flasks"].items())}\n}},\n'
+        f'"Bases":{{\n{lines(f"{dump(name)}:{dump(values)}" for name, values in data["Bases"].items())}\n}}}}\n',
         "utf-8", newline="\n")
 
 

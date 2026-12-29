@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ModelContextProtocol.Server;
 using Poe2Helper.Affixes;
 using Poe2Helper.ItemCheck;
@@ -10,7 +11,7 @@ using Poe2Helper.ItemCheck;
 namespace Poe2Helper.Assistant;
 
 [McpServerToolType]
-internal sealed class CraftingTools(CraftingData data)
+internal sealed partial class CraftingTools(CraftingData data)
 {
     private const int MostOptions = 12;
     private const int MostPerOrb = 4;
@@ -23,7 +24,7 @@ internal sealed class CraftingTools(CraftingData data)
     private const string BaseHelp = "Instead of the checked item: an empty item of this base (Sapphire Ring) or class (Ring). Put its mods in added";
     private const string LevelHelp = "Item level for baseItem";
     private const string MagicHelp = "With baseItem: true for a Magic, false for a Rare";
-    private const int HighestModLevel = 82;
+    public const int HighestModLevel = 82;
     private const string NoItem = "Noch kein Item kopiert. Im Spiel mit der Taste zum Prüfen ein normales Item, Magic oder Rare kopieren.";
     private const string UnknownItem = "Das zuletzt kopierte Item kennt die App nicht. Es gehen nur identifizierte normale Items, Magics und Rares, keine Flasks, Charms, Waystones oder Tablets.";
     private const string VaalSource = "Vaal";
@@ -100,7 +101,7 @@ internal sealed class CraftingTools(CraftingData data)
     [McpServerTool(Name = "compare_orbs", ReadOnly = true)]
     [Description("""
         Calculates every orb, strength, omen, essence and markable mod on the item at once and returns the best for the goal mods.
-        Use this first instead of many orb_outcomes calls. Use removed and added to look at the item after earlier steps, then the answer also lists its mods.
+        Use removed and added to look at the item after earlier steps, then the answer also lists its mods.
         options: the cheapest and the safest per orb, sorted by relativeCost = costExalted / goalChance. That is only for ranking, not the expected price:
         an Exalted fills a slot even on a miss.
         goalChance: chance in percent for any goal mod that is missing, in a good enough tier. topTierChance: the part of goalChance with tier 1 to 3.
@@ -441,7 +442,7 @@ internal sealed class CraftingTools(CraftingData data)
     private string Missing => data.ItemText is null ? NoItem : UnknownItem;
 
     // Die Namen, die mit dem gesuchten die meisten Wörter teilen
-    private static IEnumerable<string> Suggest(IEnumerable<(string Kind, string Name)> known, string wanted)
+    public static IEnumerable<string> Suggest(IEnumerable<(string Kind, string Name)> known, string wanted)
     {
         var words = wanted.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(word => !word.Equals("to", StringComparison.OrdinalIgnoreCase) && !word.Equals("increased", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -475,7 +476,7 @@ internal sealed class CraftingTools(CraftingData data)
         return count == 0 ? null : $"{count} of {outcome.Mods.Count}";
     }
 
-    private Dictionary<string, double?>? FewSales(IEnumerable<string> items)
+    public Dictionary<string, double?>? FewSales(IEnumerable<string> items)
     {
         var few = items.Distinct().Select(name => (Name: name, data.Prices.FindPrice(name)?.Sold)).Where(entry => entry.Sold < Kurse.PriceCheck.FewSales)
             .ToDictionary(entry => entry.Name, entry => Sales(entry.Sold));
@@ -491,7 +492,7 @@ internal sealed class CraftingTools(CraftingData data)
     public static IReadOnlyList<T>? Filled<T>(IReadOnlyList<T>? list) => list is { Count: > 0 } ? list : null;
 
     // Ohne baseItem das geprüfte Item. Problem ist nur gefüllt, wenn es kein Item gibt.
-    private (AffixItem? Item, IReadOnlyList<string> Unwanted, string Problem) Load(string? baseItem, int itemLevel, bool isMagic)
+    public (AffixItem? Item, IReadOnlyList<string> Unwanted, string Problem) Load(string? baseItem, int itemLevel, bool isMagic)
     {
         if (string.IsNullOrWhiteSpace(baseItem))
         {
@@ -515,7 +516,7 @@ internal sealed class CraftingTools(CraftingData data)
     }
 
     // Gewünschte Mods gehören zum geprüften Item, nicht zu einem gedachten
-    private Dictionary<string, int> GoalOf(AffixItem item, string? baseItem = null)
+    public Dictionary<string, int> GoalOf(AffixItem item, string? baseItem = null)
     {
         if (!string.IsNullOrWhiteSpace(baseItem))
             return [];
@@ -523,12 +524,12 @@ internal sealed class CraftingTools(CraftingData data)
         return data.Goals.Where(entry => keys.Contains(entry.Key)).ToDictionary();
     }
 
-    private static bool IsMet(ItemAffix affix, string goal, int worstTier) => affix.Key == goal && (affix.Tier is not { } tier || tier <= worstTier);
+    public static bool IsMet(ItemAffix affix, string goal, int worstTier) => affix.Key == goal && (affix.Tier is not { } tier || tier <= worstTier);
 
-    private static IEnumerable<object> DescribeGoals(Dictionary<string, int> goals) =>
+    public static IEnumerable<object> DescribeGoals(Dictionary<string, int> goals) =>
         goals.Select(goal => new { mod = goal.Key, worstTier = goal.Value == WantedMod.AnyTier ? (int?)null : goal.Value });
 
-    private static IEnumerable<(string Kind, string Name)> KeysOf(AffixItem item) => item.Pool.Mods.Select(mod => (mod.Kind, mod.Name))
+    public static IEnumerable<(string Kind, string Name)> KeysOf(AffixItem item) => item.Pool.Mods.Select(mod => (mod.Kind, mod.Name))
         .Concat(SpecialsOf(item).Select(mod => (mod.Kind, mod.Name))).Distinct();
 
     private static IEnumerable<SpecialMod> SpecialsOf(AffixItem item) => item.Pool.Specials.Concat(item.Pool.Liquids ?? []);
@@ -560,12 +561,39 @@ internal sealed class CraftingTools(CraftingData data)
     private static int FreeSlots(AffixItem item, string kind) =>
         item.SlotsFor(kind, item.IsMagic) - item.Affixes.Count(affix => affix.Kind == kind);
 
-    private static string? Price(Kurse.UnitAmount? amount) => amount is null ? null : $"{amount.Number} {amount.UnitName}";
+    public static string? Price(Kurse.UnitAmount? amount) => amount is null ? null : $"{amount.Number} {amount.UnitName}";
 
     private double? Exalted(IEnumerable<string> items)
     {
         var values = items.Select(data.Prices.FindExalted).ToList();
         return values.Any(value => value is null) ? null : Round(values.Sum());
+    }
+
+    // "Suffix Cold Resistance T3"
+    public static (string Name, int? Tier) SplitTier(string text) => TierPattern().Match(text) is { Success: true } match
+        ? (match.Groups["name"].Value, int.Parse(match.Groups["tier"].Value)) : (text.Trim(), null);
+
+    [GeneratedRegex(@"^\s*(?<name>.+?)\s+T(?<tier>\d{1,2})\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex TierPattern();
+
+    // Wie OrbComparison.Change, bei den neuen Mods geht auch ein Tier
+    public static (AffixItem Item, string? Problem) Assume(AffixItem item, string[]? removed, string[]? added)
+    {
+        var wanted = (added ?? []).Select(SplitTier).ToList();
+        var (changed, problem) = OrbComparison.Change(item, removed, wanted.Select(entry => entry.Name).ToArray());
+        if (problem is not null)
+            return (item, problem);
+        var affixes = changed.Affixes.ToList();
+        foreach (var (name, tier) in wanted.Where(entry => entry.Tier is not null))
+        {
+            var index = affixes.FindLastIndex(affix => OrbComparison.Matches(affix.Kind, affix.Name, name));
+            if (item.Pool.Mods.Where(mod => mod.Key == affixes[index].Key).SelectMany(mod => mod.Tiers).FirstOrDefault(entry => entry.Tier == tier) is not { } exact)
+                return (item, $"{name} hat kein T{tier}.");
+            if (exact.Level > item.Level)
+                return (item, $"{name} T{tier} braucht Item Level {exact.Level}.");
+            affixes[index] = affixes[index] with { Tier = exact.Tier, Level = exact.Level, Text = exact.Text };
+        }
+        return (changed with { Affixes = affixes }, null);
     }
 
     private static bool IsSame(double? left, double? right) =>

@@ -1,5 +1,8 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ModelContextProtocol.Server;
 using Poe2Helper.Affixes;
 using Poe2Helper.Kurse;
 
@@ -31,11 +34,41 @@ internal static class AssistantServer
             .AddMcpServer(options => options.ServerInstructions = itemFile is null ? $"{Instructions}\n{GeneralInstructions}" : Instructions)
             .WithStdioServerTransport()
             .WithTools<CraftingTools>()
+            .WithTools<PathTools>()
             .WithPrompts<CraftingPrompts>();
+        if (itemFile is null || ItemValues.Fits(data.ItemText))
+            server.WithTools<ValueTools>();
         // Das Gespräch zu einem Item kommt ohne aus, jedes Werkzeug kostet dort nur Tokens
         if (itemFile is null)
             server.WithTools<GeneralTools>();
+        builder.Services.PostConfigure<McpServerOptions>(options =>
+        {
+            foreach (var tool in options.ToolCollection ?? [])
+                tool.ProtocolTool.InputSchema = JsonSerializer.SerializeToElement(Shorten(JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!));
+        });
         builder.Build().Run();
+    }
+
+    // Dass eine Angabe fehlen darf, steht schon darin, dass sie nicht unter "required" steht. "null" zusätzlich zu erlauben kostet nur Tokens.
+    private static JsonNode Shorten(JsonNode node)
+    {
+        if (node is JsonArray list)
+        {
+            foreach (var part in list.OfType<JsonNode>())
+                Shorten(part);
+        }
+        if (node is not JsonObject schema)
+            return node;
+        if (schema.TryGetPropertyValue("default", out var standard) && standard is null)
+            schema.Remove("default");
+        if (schema["type"] is JsonArray types && types.Select(type => type!.GetValue<string>()).Where(type => type != "null").ToList() is [var only])
+            schema["type"] = only;
+        foreach (var (_, value) in schema.ToList())
+        {
+            if (value is not null)
+                Shorten(value);
+        }
+        return node;
     }
 }
 
