@@ -19,7 +19,7 @@ internal sealed record UniqueOption(string Name, string? Image, ItemPrice Price)
 internal sealed class PriceCheck(RateService service)
 {
     // Weniger verkaufte Stück in einer Stunde machen einen Preis unsicher
-    private const int FewSales = 10;
+    public const int FewSales = 10;
     private const string LevelStart = " (Level ";
 
     public bool HasRates => service.Rates is not null;
@@ -51,7 +51,7 @@ internal sealed class PriceCheck(RateService service)
         var exalted = item.Price.Exalted * count;
         var unit = rates.UnitFor(exalted);
         return new Reward(TierOf(unit), exalted, Amount(exalted / rates.Prices[unit].Exalted, unit),
-            item.Price.Traded / item.Price.Exalted < FewSales);
+            item.Price.Sold < FewSales);
     }
 
     // Für Namen, zu denen FindReward nichts findet
@@ -96,6 +96,11 @@ internal sealed class PriceCheck(RateService service)
 
     // Zum Vergleichen und Zusammenzählen über Einheiten hinweg
     public double? FindExalted(string name) => service.Items?.FindByName(name)?.Price.Exalted;
+
+    // Mit Menge und Stunde, für Claude
+    public Price? FindPrice(string name) => service.Items?.FindByName(name)?.Price;
+
+    public DateTimeOffset? AsOf => service.Rates?.AsOf;
 
     // Namen ohne Preis fehlen
     public IReadOnlyDictionary<string, double> FindAllExalted(IEnumerable<string> names)

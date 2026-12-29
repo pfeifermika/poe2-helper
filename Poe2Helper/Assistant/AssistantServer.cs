@@ -18,12 +18,15 @@ internal static class AssistantServer
         Preise aus dem Currency Exchange und Crafting-Regeln. Alles nur lesend.
         """;
 
-    private const string GeneralInstructions = "Dazu Preise und Verläufe von Currency und Uniques, Mods aller Basen und Genesis-Setups.";
+    private const string GeneralInstructions = "Dazu Regeltexte und Beschreibungen aus dem Spiel, Runen, Uniques mit Mods, Preise und Verläufe, Mods aller Basen und Genesis-Setups.";
 
     public static void Run(string? itemFile)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Services.AddSingleton(new CraftingData(itemFile));
+        var data = new CraftingData(itemFile);
+        // Damit die erste Frage nicht darauf wartet
+        _ = Task.Run(() => data.Catalog);
+        builder.Services.AddSingleton(data);
         var server = builder.Services
             .AddMcpServer(options => options.ServerInstructions = itemFile is null ? $"{Instructions}\n{GeneralInstructions}" : Instructions)
             .WithStdioServerTransport()
@@ -39,7 +42,8 @@ internal static class AssistantServer
 // Mod-Daten und Kurse aus dem Speicher der App, Item, Wünsche und Kurse immer auf dem neuesten Stand
 internal sealed class CraftingData(string? itemFile)
 {
-    private readonly OnlineCatalog<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
+    private readonly SavedData<AffixCatalog> _pools = new("Affixes/pools.json", "affix-pools.json");
+    private readonly SavedData<GameData> _game = new(GameData.Path, GameData.FileName);
 
     private readonly Lock _lock = new();
     private RateService? _market;
@@ -62,10 +66,15 @@ internal sealed class CraftingData(string? itemFile)
 
     public PriceCheck Prices => new(Market);
 
-    public AffixCatalog Catalog => _pools.Catalog;
+    public AffixCatalog Catalog => _pools.Current;
+
+    public GameData Game => _game.Current;
 
     // Mods, die der Spieler auf dem geprüften Item haben will, mit dem schlechtesten Tier, das reicht
     public IReadOnlyDictionary<string, int> Goals => ReadItem()?.Wanted ?? new Dictionary<string, int>();
+
+    // Der kopierte Text, null wenn noch kein Item kopiert ist
+    public string? ItemText => ReadItem()?.Text;
 
     // Unwanted: Mods, die der Spieler angekreuzt hat, sie dürfen weg
     public (AffixItem? Item, DateTimeOffset? CopiedAt, IReadOnlyList<string> Unwanted) LoadItem() =>

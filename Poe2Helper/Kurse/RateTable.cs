@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Poe2Helper.Kurse;
 
 internal static class Orbs
@@ -8,7 +10,12 @@ internal static class Orbs
 }
 
 // Exalted = Preis pro Stück, Traded = gehandelter Wert, beides in Exalted
-internal sealed record Price(double Exalted, double Traded, DateTimeOffset Hour);
+internal sealed record Price(double Exalted, double Traded, DateTimeOffset Hour)
+{
+    // Verkaufte Stück in dieser Stunde
+    [JsonIgnore]
+    public double Sold => Traded / Exalted;
+}
 
 internal sealed class RateTable
 {

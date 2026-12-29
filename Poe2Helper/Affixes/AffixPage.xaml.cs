@@ -980,7 +980,7 @@ internal sealed partial class AffixPage : OverlayPage
     // Übernimmt Orb, Stärke und Omen eines Schritts von Claude, wenn es ihn hier gibt
     public void ShowStep(CraftStep step)
     {
-        if (_tab.Item is not { } item || CraftingOrbs.For(item).FirstOrDefault(orb => Same(orb.Label, step.Orb)) is not { } orb)
+        if (_tab.Item is not { } item || CraftingOrbs.IsExtraStep(step.Orb, step.Omen, step.Essence, step.Items) || CraftingOrbs.For(item).FirstOrDefault(orb => Same(orb.Label, step.Orb)) is not { } orb)
             return;
         _tab.Orb = orb.Label;
         _tab.Picking = null;

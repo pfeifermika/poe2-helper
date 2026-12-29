@@ -70,6 +70,12 @@ internal sealed record ClaudeAnswer(string Text, IReadOnlyList<CraftStep>? Steps
                 return ($"Holt Trends: {Read("category")}", $"Trends geholt: {Read("category")}");
             case "find_mods":
                 return ($"Sucht Mods: {Read("search")}", $"Mods gesucht: {Read("search")}");
+            case "game_text":
+                return ($"Schlägt nach: {Read("search")}", $"Nachgeschlagen: {Read("search")}");
+            case "augments":
+                return ("Sucht Runen", "Runen gesucht");
+            case "uniques":
+                return ($"Sucht Uniques: {Read("search")}", $"Uniques gesucht: {Read("search")}");
             case "genesis_plans":
                 return ("Liest die Genesis-Setups", "Genesis-Setups gelesen");
             case "WebSearch":

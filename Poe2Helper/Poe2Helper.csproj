@@ -29,6 +29,7 @@
     <EmbeddedResource Include="Affixes\pools.json" LogicalName="affix-pools.json" />
     <EmbeddedResource Include="Filters\mods.json" LogicalName="filter-mods.json" />
     <EmbeddedResource Include="Buffs\arcane-surge.png" LogicalName="arcane-surge.png" />
+    <EmbeddedResource Include="Assistant\game.json" LogicalName="game-data.json" />
     <EmbeddedResource Include="Assistant\regeln.md" LogicalName="crafting-regeln.md" />
     <EmbeddedResource Include="Temple\web\**\*" LogicalName="temple/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

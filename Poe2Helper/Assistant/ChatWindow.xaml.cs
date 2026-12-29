@@ -475,7 +475,8 @@ internal sealed partial class ChatWindow : SideWindow
         Grid.SetColumn(numbers, 2);
         grid.Children.Add(numbers);
 
-        var button = new RadioButton { Content = grid, GroupName = group, Style = (Style)FindResource("StepButton"), IsEnabled = step.Orb is not null };
+        var canShow = step.Orb is not null && !CraftingOrbs.IsExtraStep(step.Orb, step.Omen, step.Essence, step.Items);
+        var button = new RadioButton { Content = grid, GroupName = group, Style = (Style)FindResource("StepButton"), IsEnabled = canShow };
         button.Click += (_, _) => StepChosen?.Invoke(step);
         return button;
     }

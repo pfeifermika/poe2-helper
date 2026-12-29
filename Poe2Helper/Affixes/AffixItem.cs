@@ -82,6 +82,9 @@ internal sealed partial record AffixItem(
 
     public static AffixItem? Parse(string text, AffixCatalog catalog)
     {
+        // Ein "Ruby Charm" sähe sonst aus wie ein magisches Juwel "Ruby"
+        if (text.StartsWith("Item Class: Charms", StringComparison.Ordinal))
+            return null;
         if (Item.Parse(text) is not { Rarity: ItemRarity.Rare or ItemRarity.Magic or ItemRarity.Normal, Identified: true } item
             || LevelPattern().Match(text) is not { Success: true } level)
             return null;
@@ -92,15 +95,17 @@ internal sealed partial record AffixItem(
 
         var pool = catalog.Pools[catalog.Bases[name]];
         var lines = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var slots = lines.SelectMany(line => SlotPattern().Matches(line))
-            .GroupBy(match => match.Groups["kind"].Value)
-            .ToDictionary(group => group.Key, group => group.Sum(match => int.Parse(match.Groups["count"].Value)));
         var blocked = lines.Contains("Corrupted") ? "Korrumpiert. Normale Orbs gehen nicht mehr."
             : lines.Contains("Mirrored") ? "Gespiegelt. Orbs gehen nicht mehr."
             : null;
         return new AffixItem(
-            item.Name, name, item.Rarity, int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), slots);
+            item.Name, name, item.Rarity, int.Parse(level.Groups["level"].Value), blocked, pool, ReadAffixes(lines, pool), SlotsIn(lines));
     }
+
+    // "+1 Prefix Modifier allowed", je Art zusammengezählt
+    public static Dictionary<string, int> SlotsIn(IEnumerable<string> lines) => lines.SelectMany(line => SlotPattern().Matches(line))
+        .GroupBy(match => match.Groups["kind"].Value)
+        .ToDictionary(group => group.Key, group => group.Sum(match => int.Parse(match.Groups["count"].Value)));
 
     // Bei Magics steht die Basis mitten im Namen: "Serene Sapphire Ring of Bliss"
     private static bool ContainsName(string text, string name)
@@ -144,7 +149,7 @@ internal sealed partial record AffixItem(
         var letters = LettersOf(lines);
         var known = pool.Mods.Where(mod => mod.Kind == kind)
             .SelectMany(mod => mod.Tiers.Select(t => new KnownText(mod.Name, t.Tier, t.Level, mod.Groups, LettersOf(t.Text.Split(" / ")))))
-            .Concat(pool.Specials.Where(mod => mod.Kind == kind)
+            .Concat(pool.Specials.Concat(pool.Liquids ?? []).Where(mod => mod.Kind == kind)
                 .Select(mod => new KnownText(mod.Name, mod.Tier, mod.Level, mod.Groups, LettersOf(mod.Text.Split(" / ")), mod.Source)))
             .ToList();
 

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using Poe2Helper.Affixes;
+using Poe2Helper.Assistant;
 using Poe2Helper.Buffs;
 using Poe2Helper.Expedition;
 using Poe2Helper.Filters;
@@ -28,6 +29,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly GenesisTree _genesis;
     private readonly BuffTimer _buffs;
     private readonly StartOverlay _start;
+    private readonly OnlineCatalog<GameData> _gameData = new(GameData.Path, GameData.FileName);
     private readonly AppUpdates _updates;
     private readonly RawKeyboard _keyboard = new();
     private readonly ForegroundWatcher _foreground = new();
@@ -90,6 +92,7 @@ internal sealed class TrayApplication : IDisposable
         };
         _exchangeRates.Start();
         _updates.Start();
+        _gameData.Start();
     }
 
     // Außerhalb des Spiels gehören die Tasten anderen Programmen, etwa F5 zum Neuladen
@@ -164,6 +167,7 @@ internal sealed class TrayApplication : IDisposable
 
     public void Dispose()
     {
+        _gameData.Dispose();
         _updates.Dispose();
         _foreground.Dispose();
         _buffs.Dispose();

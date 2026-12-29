@@ -1,0 +1,29 @@
+name: Spieldaten für Claude
+
+on:
+  schedule:
+    - cron: '10 2-22/4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mods
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      FILE: Poe2Helper/Assistant/game.json
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aus RePoE bauen
+        run: python3 tools/game_data.py
+      - name: Änderungen übernehmen
+        run: |
+          git diff --quiet -- "$FILE" && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(assistant): update game data to $(jq -r .Version "$FILE")" -- "$FILE"
+          git pull --rebase
+          git push

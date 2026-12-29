@@ -1,7 +1,7 @@
 """Baut Poe2Helper/Affixes/pools.json: welche Mods auf welche Basis können, mit Tiers und Gewichten.
 
 Aufruf: python tools/affix_pools.py [--force]
-Die Mods kommen von RePoE, nur Gewichte und Essenzen von poe2db (Schätzungen der Community).
+Die Mods kommen von RePoE, nur Gewichte, Essenzen und Liquid Emotions von poe2db (Schätzungen der Community).
 --force schreibt die Datei auch, wenn gegenüber der alten auffällig viel fehlt.
 """
 import html
@@ -41,6 +41,11 @@ GENESIS_ITEMS = {"ring", "belt"}
 VIALS = {"conquerors_karui_mod": "Komaki", "conquerors_ezomyte_mod": "Eldra",
          "conquerors_maraketh_mod": "Rithva", "conquerors_vampire_mod": "Sevira"}
 
+# Quality von Catalysts verstärkt Mods mit diesen Tags, nur auf Ringen, Amuletten und Juwelen
+CATALYST_TAGS = ("life", "mana", "defences", "physical", "fire", "cold", "lightning", "chaos", "attack", "caster",
+                 "speed", "attribute", "minion")
+CATALYST_CLASSES = {"Ring", "Amulet", "Jewel"}
+
 # poe2db schreibt 1, wenn das Gewicht nicht bekannt ist
 UNKNOWN_WEIGHT = 1
 
@@ -60,6 +65,8 @@ def clean(text):
     text = html.unescape(re.sub(r"<[^>]+>", " ", text)).replace("—", "-")
     text = re.sub(r"\s+", " ", text).replace("( ", "(").replace(" )", ")").replace(" ,", ",")
     text = re.sub(r"(\d) - (\d)", r"\1-\2", text)
+    # Interner Wert bei "Upgrades Radius to Large"
+    text = re.sub(r" / local jewel effect base radius \[\d+\]", "", text)
     return re.sub(r"(\S) %", r"\1%", text).strip()
 
 
@@ -89,7 +96,7 @@ def load_weights(page):
         if error.code != 404:
             raise
         print(f"Keine Seite {page}, Mods bleiben ohne Gewichte")
-        return {}, []
+        return {}, [], []
     start = text.find("new ModsView(")
     if start < 0:
         sys.exit(f"Keine Mods auf {page}")
@@ -104,14 +111,13 @@ def load_weights(page):
     weights = defaultdict(dict)
     for kind, name, level, text, mod in rows("normal"):
         weights[kind, name, level][letters(text)] = int(float(mod.get("DropChance") or 0))
-    essences = [
+    crafted = {section: [
         {"Kind": kind, "Groups": mod.get("ModFamilyList") or [], "Name": label(text), "Level": level, "Text": text, "Source": name,
-         "OnRare": section == "perfect_essence"}
-        for section in ("essence", "perfect_essence")
+         "OnRare": section != "essence"}
         for kind, name, level, text, mod in rows(section)
         if kind in KINDS
-    ]
-    return weights, essences
+    ] for section in ("essence", "perfect_essence", "liquid")}
+    return weights, crafted["essence"] + crafted["perfect_essence"], crafted["liquid"]
 
 
 LORDS = ("Amanamu", "Kurgal", "Ulaman")
@@ -130,11 +136,18 @@ def special(mod, source):
             "Text": mod["Text"], "Source": source, "Lord": next((lord for lord in LORDS if lord in mod["name"]), None)}
 
 
-def build_pool(mods, base, weights, essences):
+def catalysts(ladder):
+    tags = {tag for mod in ladder for tag in mod["implicit_tags"]}
+    return [tag.capitalize() for tag in CATALYST_TAGS if tag in tags]
+
+
+def build_pool(mods, base, weights, essences, liquids):
     tags = set(base["tags"])
     ladders = defaultdict(list)
     specials = []
     for mod in mods:
+        if mod["Kind"] not in KINDS:
+            continue
         if mod["domain"] == base["domain"] and can_spawn(mod, tags):
             ladders[mod["Kind"], mod["type"]].append(mod)
         elif mod["domain"] == "desecrated" and can_spawn(mod, tags):
@@ -154,8 +167,11 @@ def build_pool(mods, base, weights, essences):
             if weight != 0:
                 tiers.append({"Tier": tier, "Level": mod["required_level"], "Weight": weight, "Text": mod["Text"]})
         if tiers:
-            pool.append({"Id": name, "Kind": kind, "Groups": sorted({group for mod in ladder for group in mod["groups"]}),
-                         "Name": label(tiers[0]["Text"]), "Tiers": tiers})
+            entry = {"Id": name, "Kind": kind, "Groups": sorted({group for mod in ladder for group in mod["groups"]}),
+                     "Name": label(tiers[0]["Text"]), "Tiers": tiers}
+            if base["item_class"] in CATALYST_CLASSES:
+                entry["Tags"] = catalysts(ladder)
+            pool.append(entry)
 
     seen = set()
     for essence in essences:
@@ -169,7 +185,15 @@ def build_pool(mods, base, weights, essences):
         specials.append(essence | {
             "Groups": sorted({group for groups in same for group in groups}), "Tier": tier_of.get((essence["Kind"], text)),
             "IsChoice": any(groups != same[0] for groups in same)})
-    return {"Class": base["item_class"], "Mods": pool, "Specials": specials}
+    vaal = [mod["Text"] for mod in mods
+            if mod["Kind"] == "Corrupted" and mod["domain"] == base["domain"] and can_spawn(mod, tags)]
+    result = {"Class": base["item_class"], "Mods": pool, "Specials": specials, "Vaal": vaal}
+    if liquids:
+        sources = [liquid["Source"] for liquid in liquids]
+        result["Liquids"] = [
+            liquid | {"Tier": tier_of.get((liquid["Kind"], liquid["Text"])), "IsChoice": sources.count(liquid["Source"]) > 1}
+            for liquid in liquids]
+    return result
 
 
 def build():
@@ -178,7 +202,7 @@ def build():
         mod | {"Kind": mod["generation_type"].capitalize(), "Text": read_text(mod)}
         for _, mod in sorted(json.loads(load("mods.min.json")).items()) if mod.get("text")
     ]
-    mods = [mod for mod in mods if mod["Kind"] in KINDS]
+    mods = [mod for mod in mods if mod["Kind"] in (*KINDS, "Corrupted")]
     bases = sorted(
         (base for base in json.loads(load("base_items.min.json")).values()
          if base["release_state"] == "released" and base["name"] and page_of(base)),
@@ -204,13 +228,15 @@ def build():
 
 def count_pool(pool):
     tiers = [tier for mod in pool["Mods"] for tier in mod["Tiers"]]
-    return [len(tiers), sum(tier["Weight"] is not None for tier in tiers), len(pool["Specials"])]
+    return [len(tiers), sum(tier["Weight"] is not None for tier in tiers), len(pool["Specials"]),
+            len(pool.get("Vaal", [])), len(pool.get("Liquids", []))]
 
 
 def check(new, old):
     def count(catalog):
-        tiers, weights, specials = map(sum, zip(*map(count_pool, catalog["Pools"].values())))
-        return {"Basen": len(catalog["Bases"]), "Tiers": tiers, "Gewichte": weights, "Besondere": specials}
+        tiers, weights, specials, vaal, liquids = map(sum, zip(*map(count_pool, catalog["Pools"].values())))
+        return {"Basen": len(catalog["Bases"]), "Tiers": tiers, "Gewichte": weights, "Besondere": specials,
+                "Vaal-Implicits": vaal, "Liquid Emotions": liquids}
 
     after = count(new)
     print(f"{new['Version']}: {after}")

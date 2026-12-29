@@ -12,13 +12,13 @@ internal sealed record OrbChoice(
 internal static class OrbComparison
 {
     // Alles, was auf dem Item geht, mit dem Ergebnis
-    public static IEnumerable<(OrbChoice Choice, Outcome Outcome)> All(AffixItem item)
+    public static IEnumerable<(OrbChoice Choice, Outcome Outcome)> All(AffixItem item, bool isExtended = false)
     {
-        foreach (var orb in CraftingOrbs.For(item))
+        foreach (var orb in CraftingOrbs.For(item, isExtended))
         foreach (var strength in orb.Strengths.Cast<OrbStrength?>().DefaultIfEmpty())
         foreach (var omen in orb.Omens.Cast<OrbOmen?>().Prepend(null))
         foreach (var lord in (orb.Lords ?? []).Cast<OrbOmen?>().Prepend(null))
-        foreach (var essence in orb.Effect == OrbEffect.Essence ? CraftingOrbs.EssencesFor(item) : [null!])
+        foreach (var essence in orb.Effect == OrbEffect.Essence ? CraftingOrbs.MaterialsFor(item, orb) : [null!])
         foreach (var marked in orb.NeedsMarked
             ? item.Affixes.Where(affix => CraftingOrbs.CanMark(orb, affix)) : [null!])
         {
@@ -41,6 +41,36 @@ internal static class OrbComparison
             })
             .ToList();
 
+    // Chance auf mindestens einen der Treffer. Low: siehe TierOdds. null heißt, sie ist nicht bekannt.
+    public static (double? Chance, double? Low) ChanceOf(
+        AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlyDictionary<string, int> goals)
+    {
+        if (hits.Count == 0)
+            return (0, 0);
+        if (hits.Any(hit => hit.Chance is null))
+            return (null, null);
+        // Bei mehreren Mods auf einmal können zwei Treffer zusammen kommen
+        return AffixOdds.DrawsOf(choice) is > 1 and var draws
+            ? AffixOdds.ChanceOfAny(item, choice, IsHit(goals), draws)
+            : (hits.Sum(hit => hit.Chance), hits.Sum(hit => hit.Low));
+    }
+
+    // Denselben Orb so oft, bis ein Treffer kommt oder kein Platz mehr frei ist. Uses: wie viele das im Schnitt sind.
+    public static (double? Chance, double? Low, double? Uses) ChanceUntilFull(
+        AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlyDictionary<string, int> goals)
+    {
+        var kinds = AffixKind.All.Where(kind => choice.Omen?.Kind is not { } side || side == kind);
+        var free = kinds.Sum(kind => item.SlotsFor(kind, item.IsMagic) - item.Affixes.Count(affix => affix.Kind == kind));
+        if (item.IsNormal || choice.Orb.Effect != OrbEffect.Add || AffixOdds.DrawsOf(choice) > 1 || free is < 2 or > DrawSeries.MaxDraws
+            || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
+            return (null, null, null);
+        var results = Enumerable.Range(1, free).Select(draws => AffixOdds.ChanceOfAny(item, choice, IsHit(goals), draws)).ToList();
+        return (results[^1].Chance, results[^1].Low, 1 + results.SkipLast(1).Sum(result => 1 - result.Chance));
+    }
+
+    private static Func<PoolMod, PoolTier, bool> IsHit(IReadOnlyDictionary<string, int> goals) =>
+        (mod, tier) => goals.TryGetValue(mod.Key, out var worst) && tier.Tier <= worst;
+
     public static ModOdds? WantedPart(ModOdds mod, IReadOnlyDictionary<string, int> goals)
     {
         if (!goals.TryGetValue(mod.Key, out var worst))
@@ -51,14 +81,18 @@ internal static class OrbComparison
         return mod with { Tiers = tiers, Chance = tiers.Any(tier => tier.Chance is not null) ? tiers.Sum(tier => tier.Chance ?? 0) : null };
     }
 
-    public static ModOdds Certain(SpecialMod essence) => new(essence.Name, essence.Kind, 1,
-        [new TierOdds(new PoolTier(essence.Tier ?? 1, essence.Level, null, essence.Text), true, 1)]);
+    // Manche Liquid Emotions bringen einen von zwei Mods, wie oft welchen, ist nicht bekannt
+    public static ModOdds Certain(SpecialMod essence)
+    {
+        double? chance = essence.IsOpenLiquid ? null : 1;
+        return new(essence.Name, essence.Kind, chance, [new TierOdds(new PoolTier(essence.Tier ?? 1, essence.Level, null, essence.Text), true, chance)]);
+    }
 
     // Chance auf ein weiteres Ziel mit demselben Orb, gemittelt über die Ziele, die zuerst gekommen sein können
     public static double? ChanceAfterHit(AffixItem item, OrbChoice choice, IReadOnlyList<ModOdds> hits, IReadOnlyDictionary<string, int> goals)
     {
         // Transmutation geht nur einmal
-        if (item.IsNormal || choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
+        if (item.IsNormal || AffixOdds.DrawsOf(choice) > 1 || choice.Orb.Effect != OrbEffect.Add || hits.Count == 0 || hits.Any(hit => hit.Chance is null))
             return null;
         double sum = 0;
         foreach (var hit in hits)
@@ -81,6 +115,7 @@ internal static class OrbComparison
     public static (AffixItem Item, string? Problem) Change(AffixItem item, string[]? removed, string[]? added, string[]? reforged = null)
     {
         var affixes = item.Affixes.ToList();
+        var slots = item.ExtraSlots.ToDictionary();
         foreach (var name in removed ?? [])
         {
             if (affixes.FirstOrDefault(affix => Matches(affix.Kind, affix.Name, name)) is not { } gone)
@@ -88,6 +123,7 @@ internal static class OrbComparison
             if (gone.IsFractured)
                 return (item, $"{name} ist fractured und kann nicht weg.");
             affixes.Remove(gone);
+            AddSlots(gone, -1);
         }
 
         foreach (var name in (added ?? []).Union(reforged ?? [], StringComparer.OrdinalIgnoreCase))
@@ -97,6 +133,15 @@ internal static class OrbComparison
             if (affixes.Any(other => other.Groups.Intersect(affix.Groups).Any()))
                 return (item, $"{name} geht nicht zusammen mit einem vorhandenen Mod.");
             affixes.Add(reforged?.Contains(name, StringComparer.OrdinalIgnoreCase) == true ? affix with { IsFractured = true } : affix);
+            AddSlots(affix, 1);
+        }
+        item = item with { ExtraSlots = slots };
+
+        // Manche Mods bringen selbst einen Platz mit
+        void AddSlots(ItemAffix affix, int sign)
+        {
+            foreach (var (kind, count) in AffixItem.SlotsIn(affix.Text.Split('\n')))
+                slots[kind] = slots.GetValueOrDefault(kind) + sign * count;
         }
 
         bool Fits(bool isMagic) => AffixKind.All.All(kind => affixes.Count(affix => affix.Kind == kind) <= item.SlotsFor(kind, isMagic));
@@ -115,9 +160,9 @@ internal static class OrbComparison
             if (mod.Tiers.Where(tier => tier.Level <= item.Level).MinBy(tier => tier.Tier) is { } tier)
                 return new ItemAffix(mod.Kind, mod.Name, tier.Text, tier.Tier, tier.Level, mod.Groups, false);
         }
-        return item.Pool.Specials.FirstOrDefault(mod => mod.Level <= item.Level && Matches(mod.Kind, mod.Name, name)) is { } special
+        return item.Pool.Specials.Concat(item.Pool.Liquids ?? []).FirstOrDefault(mod => mod.Level <= item.Level && Matches(mod.Kind, mod.Name, name)) is { } special
             ? new ItemAffix(special.Kind, special.Name, special.Text, special.Tier, special.Level, special.Groups,
-                special.Source is SpecialMod.BloodSource or SpecialMod.BreachSource, special.Source, special.Source == SpecialMod.BoneSource)
+                special.IsFractured, special.Source, special.Source == SpecialMod.BoneSource)
             : null;
     }
 }

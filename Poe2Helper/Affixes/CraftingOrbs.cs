@@ -1,7 +1,8 @@
 namespace Poe2Helper.Affixes;
 
 // Finish: der Reforge für ein Mark, das schon auf dem Item ist
-internal enum OrbEffect { Add, Upgrade, Swap, Remove, Desecrate, Essence, Reforge, Bloodmark, Finish }
+// Recreate: Alchemy, Fracture: Fracturing Orb, beide kennt nur der Server für Claude
+internal enum OrbEffect { Add, Upgrade, Swap, Remove, Desecrate, Essence, Reforge, Bloodmark, Finish, Recreate, Fracture }
 
 // MinLevel gilt auch für das Item
 internal sealed record OrbStrength(string Label, string Item, int MinLevel = 0, int MaxItemLevel = int.MaxValue)
@@ -10,7 +11,8 @@ internal sealed record OrbStrength(string Label, string Item, int MinLevel = 0, 
 }
 
 // Kind ist die Seite, auf die das Omen wirkt. Ohne Seite trifft es den Mod mit dem niedrigsten Level.
-internal sealed record OrbOmen(string Label, string Item, string? Kind);
+// IsDouble: zwei Mods auf einmal. OnlyDesecrated: nur Desecrated Mods gehen weg.
+internal sealed record OrbOmen(string Label, string Item, string? Kind, bool IsDouble = false, bool OnlyDesecrated = false);
 
 // Lords: Omen, die einen Mod dieses Abyssal Lords garantieren, Label ist der Name des Lords
 internal sealed record CraftingOrb(
@@ -51,9 +53,61 @@ internal static class CraftingOrbs
     private static readonly CraftingOrb Chaos = new("Chaos", OrbEffect.Swap, StrengthsOf("Chaos Orb"),
         [.. OmensOf("Erasure"), new("Whittling", "Omen of Whittling", null)]);
 
-    // Nur mit den Stärken, die das Item Level zulässt
-    public static IReadOnlyList<CraftingOrb> For(AffixItem item) =>
-        AllFor(item).Select(orb => orb with { Strengths = orb.Strengths.Where(strength => strength.Fits(item.Level)).ToList() }).ToList();
+    private static readonly OrbOmen GreaterExaltation = new("Greater", "Omen of Greater Exaltation", null, IsDouble: true);
+    private static readonly OrbOmen Light = new("Light", "Omen of Light", null, OnlyDesecrated: true);
+    private static readonly CraftingOrb Alchemy = new("Alchemy", OrbEffect.Recreate, [new("", "Orb of Alchemy")], []);
+    private static readonly CraftingOrb Fracturing = new("Fracturing", OrbEffect.Fracture, [new("", "Fracturing Orb")], []);
+    // Crystallisation-Omen wirken laut Text nur auf Alloys, Perfect und Corrupted Essences
+    private static readonly CraftingOrb LiquidEmotion = new("Liquid Emotion", OrbEffect.Essence, [], []);
+
+    private const int MinFracturable = 4;
+
+    // Nur mit den Stärken, die das Item Level zulässt.
+    // isExtended: auch, was nur der Server für Claude kennt, die Seite „Crafting“ zeigt es nicht.
+    public static IReadOnlyList<CraftingOrb> For(AffixItem item, bool isExtended = false) =>
+        (isExtended ? Extend(item, AllFor(item)) : AllFor(item)).Select(orb => orb with { Strengths = orb.Strengths.Where(strength => strength.Fits(item.Level)).ToList() }).ToList();
+
+    private static List<CraftingOrb> Extend(AffixItem item, List<CraftingOrb> orbs)
+    {
+        if (item.IsMagic)
+            return [.. orbs, Alchemy];
+        var extended = orbs.Select(orb =>
+            orb == Exalted ? orb with { Omens = [.. orb.Omens, GreaterExaltation] }
+            : orb == Annulment && item.Affixes.Any(affix => affix.IsDesecrated) ? orb with { Omens = [.. orb.Omens, Light] }
+            : orb).ToList();
+        if (FracturableOf(item).Count > 0)
+            extended.Add(Fracturing);
+        if (item.Pool.Liquids is { Count: > 0 })
+            extended.Add(LiquidEmotion);
+        return extended;
+    }
+
+    public static bool IsExtra(CraftingOrb orb, OrbOmen? omen) =>
+        orb.Label == Alchemy.Label || orb.Label == Fracturing.Label || orb.Label == LiquidEmotion.Label || IsExtraOmen(omen?.Label);
+
+    // Ob ein Schritt von Claude auf der Seite „Crafting“ fehlt. Claude lässt Orb oder Omen manchmal weg oder schreibt den vollen Namen.
+    public static bool IsExtraStep(string? orb, string? omen, string? essence, IEnumerable<string>? items)
+    {
+        string[] extras = [Alchemy.Label, Alchemy.Strengths[0].Item, Fracturing.Label, Fracturing.Strengths[0].Item, LiquidEmotion.Label, GreaterExaltation.Item, Light.Item];
+        return IsExtraOmen(omen) || new[] { orb, omen, essence }.Concat(items ?? []).OfType<string>().Any(name =>
+            extras.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase) || name.Contains("Liquid ", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsExtraOmen(string? label) => label?.Trim() is { } name
+        && (name.Equals(GreaterExaltation.Label, StringComparison.OrdinalIgnoreCase) || name.Equals(Light.Label, StringComparison.OrdinalIgnoreCase));
+
+    // Leer, wenn ein Fracturing Orb nicht geht. Ob ein offenes Mark mitzählt, ist nicht bekannt.
+    public static IReadOnlyList<ItemAffix> FracturableOf(AffixItem item)
+    {
+        if (item.IsMagic || item.Affixes.Any(affix => affix.IsFractured || affix.IsMark))
+            return [];
+        var fracturable = item.Affixes.Where(affix => !affix.IsDesecrated).ToList();
+        return fracturable.Count >= MinFracturable ? fracturable : [];
+    }
+
+    // Womit ein Orb aus der Gruppe der Essenzen wirkt
+    public static IReadOnlyList<SpecialMod> MaterialsFor(AffixItem item, CraftingOrb orb) =>
+        orb.Label == LiquidEmotion.Label ? item.Pool.Liquids ?? [] : EssencesFor(item);
 
     private static List<CraftingOrb> AllFor(AffixItem item)
     {

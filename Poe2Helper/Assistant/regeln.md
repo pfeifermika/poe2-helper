@@ -18,12 +18,12 @@ Stand: Patch 1.0, Liga Conquerors of Wraeclast (Dezember 2026). „Unbestätigt�
 | Orb of Transmutation | Normal → Magic mit 1 Mod |
 | Orb of Augmentation | Magic: +1 Mod |
 | Regal Orb | Magic → Rare, +1 Mod |
-| Orb of Alchemy | Normal oder Magic → Rare mit 4 Mods |
+| Orb of Alchemy | Normal oder Magic → Rare mit 4 neuen Mods, vorhandene gehen verloren. Dass sie nacheinander aus allen freien Plätzen gezogen werden, ist eine Annahme der App |
 | Exalted Orb | Rare: +1 zufälliger Mod |
 | Chaos Orb | entfernt 1 zufälligen Mod, fügt 1 neuen hinzu (Seite des neuen Mods zufällig unter den freien Plätzen, unbestätigt) |
 | Orb of Annulment | entfernt 1 zufälligen Mod |
 | Divine Orb | würfelt die Zahlenwerte neu |
-| Fracturing Orb | fixiert 1 zufälligen Mod. Das Item braucht mindestens 4 Mods, die fractured werden können, Desecrated zählen nicht |
+| Fracturing Orb | fixiert 1 zufälligen Mod. Das Item braucht mindestens 4 Mods, die fractured werden können, Desecrated zählen nicht, und darf noch keinen Fractured Mod haben. Die App rechnet alle gleich wahrscheinlich. Ob ein offenes Mark mitzählt, ist nicht bekannt |
 | Hinekora's Lock | zeigt das Ergebnis der nächsten Currency, jede Änderung hebt das auf. Sehr teuer |
 | Vaal Orb | korrumpiert, danach kein normales Crafting mehr. Immer zuletzt |
 
@@ -34,7 +34,7 @@ Ein Omen im Inventar wirkt auf die nächste passende Currency und wird verbrauch
 | Currency | Omen | Wirkung |
 |---|---|---|
 | Exalted Orb | Sinistral / Dextral Exaltation | fügt nur einen Prefix bzw. Suffix hinzu |
-| | Greater Exaltation | fügt 2 Mods hinzu |
+| | Greater Exaltation | fügt 2 Mods hinzu. Was bei nur einem freien Platz passiert, ist nicht bekannt, ebenso die Kombination mit Sinistral / Dextral |
 | | Homogenising Exaltation | fügt einen Mod vom selben Typ wie ein vorhandener hinzu. Nur noch in Standard |
 | | Catalysing Exaltation | verbraucht die Catalyst-Qualität, passende Mods werden wahrscheinlicher |
 | Regal Orb | Sinistral / Dextral Coronation (*) | nur Prefix bzw. Suffix |
@@ -42,7 +42,7 @@ Ein Omen im Inventar wirkt auf die nächste passende Currency und wird verbrauch
 | | Whittling | entfernt den Mod mit dem niedrigsten Level |
 | Orb of Annulment | Sinistral / Dextral Annulment | entfernt nur einen Prefix bzw. Suffix |
 | | Greater Annulment (*) | entfernt 2 Mods |
-| | Light | entfernt nur Desecrated Mods |
+| | Light | entfernt nur Desecrated Mods, danach geht wieder ein Bone |
 | Orb of Alchemy | Sinistral / Dextral Alchemy (*) | maximale Zahl an Prefixen bzw. Suffixen |
 | Perfect Essence, Alloy | Sinistral / Dextral Crystallisation | entfernt nur einen Prefix bzw. Suffix |
 | Bone | Sinistral / Dextral Necromancy | nur Prefix bzw. Suffix |
@@ -60,8 +60,9 @@ Der Recombinator ist seit Patch 0.5.0 abgeschaltet.
 - Lesser, normal und Greater: Magic → Rare mit garantiertem Mod.
 - Perfect, Corrupted und Alloys: auf Rares. Entfernen einen zufälligen Mod und fügen den garantierten hinzu. Crystallisation-Omen wählt die Seite, von der entfernt wird.
 - Ist die Seite des garantierten Mods voll, muss der entfernte Mod von dieser Seite kommen. Laut Maxroll kommt er immer von dort (unbestätigt, der Item-Text sagt nur „random“), die App rechnet ohne Omen mit allen Mods.
-- Ein Item hat höchstens einen Crafted Mod, und Essenzen und Alloys bringen einen. Ob eine zweite Essenz den ersten ersetzt oder gar nicht geht, ist nicht bekannt. Ebenso, ob der kopierte Text Crafted Mods kennzeichnet: Die App erkennt nur Mods, die es allein aus Essenz oder Alloy gibt.
+- Ein Item hat höchstens einen Crafted Mod, und Essenzen und Alloys bringen einen. Ob eine zweite Essenz den ersten ersetzt oder gar nicht geht, ist nicht bekannt. Ebenso, ob der kopierte Text Crafted Mods kennzeichnet: Die App erkennt nur Mods, die es allein aus Essenz, Alloy oder Liquid Emotion gibt. Die Rune Astrid's Creativity erlaubt einen weiteren Crafted Mod.
 - Eine Essenz geht nicht, wenn ihr Mod schon drauf ist.
+- Liquid Emotions: auf Rare Juwelen, wirken wie Perfect Essences und bringen einen Crafted Mod. Die mit „Ancient“ nur auf Time-Lost-Juwelen, die anderen nur auf normale. Crystallisation-Omen nennen sie nicht. Potent Liquid Contempt: Der Mod ist gleich fractured. Potent Liquid Ferocity und Contempt bringen auf normalen Juwelen einen von zwei Mods, welchen, ist nicht bekannt.
 - Essence of the Breach: Der Mod ist fractured und crafted zugleich, das Item kann nicht mehr reforged werden.
 - Essence of the Abyss: setzt ein Mark, das bei der nächsten Desecration immer zu einem stärkeren verborgenen Mod wird, dabei fällt kein anderer Mod weg. Dass er auf derselben Seite liegt, nimmt die App an.
 

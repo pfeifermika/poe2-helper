@@ -14,18 +14,22 @@ internal sealed class GeneralTools(CraftingData data)
 {
     private const int MostRows = 100;
     private const int MostHistories = 5;
+    private const int MostMods = 25;
+    private const int MostNames = 6;
+    private const string TabletCategory = "Tablets";
     private const string NoRates = "Noch keine Kurse gespeichert. Die App muss einmal gelaufen sein.";
     private const string NoNinja = "poe.ninja antwortet gerade nicht. Der Verlauf ist unbekannt.";
 
     [McpServerTool(Name = "market", ReadOnly = true)]
     [Description("""
-        Search and list current prices in the player's league: all Currency Exchange items and all uniques.
-        exalted is the value in Exalted Orbs, use it to compare. traded is the value traded in the last hour, in Exalted Orbs.
-        listings: only for uniques, few listings mean an unreliable price. Rare and Magic items have no market price here.
+        Search and list current prices in the player's league: all Currency Exchange items, all uniques, and Tablets by rarity.
+        exalted is the value in Exalted Orbs, use it to compare. sold: units sold in that hour, below 10 the price is unreliable.
+        hoursOld: this price is that much older than asOf. listings: for uniques and Tablets, few listings mean an unreliable price.
+        A Tablet price is for that rarity with any mods. Other Rare and Magic items have no market price here.
         """)]
     public string Market(
         [Description("Words from the item name or the base type of a unique, e.g. omen erasure")] string? search = null,
-        [Description("One of categories in the result, e.g. Currency, Ritual or Uniques")] string? category = null,
+        [Description("One of categories in the result, e.g. Currency, Ritual, Uniques or Tablets")] string? category = null,
         [Description("price (highest first), cheap (lowest first) or traded (most traded first)")] string sort = "price",
         [Description("How many items, at most 100")] int limit = 30)
     {
@@ -37,6 +41,14 @@ internal sealed class GeneralTools(CraftingData data)
             .SelectMany(entry => entry.Items)
             .Where(item => ContainsAll($"{item.Name} {item.Unique?.BaseType}", search))
             .ToList();
+        if (data.Market.Uniques?.Tablets is { } tablets && (string.IsNullOrWhiteSpace(category) || category.Trim().Equals(TabletCategory, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Tablets stehen nicht in der Liste, weil sie sonst auf der Seite „Kurse“ unter den Uniques auftauchten
+            var divine = rates.Prices[Orbs.Divine];
+            found.AddRange(tablets.Where(tablet => ContainsAll($"{tablet.Rarity} {tablet.Name} {TabletCategory}", search))
+                .Select(tablet => new ExchangeItem("", $"{tablet.Name} ({tablet.Rarity})", TabletCategory, null, new Price(tablet.Divine * divine.Exalted, 0, divine.Hour),
+                    new UniquePrice(tablet.Name, "", tablet.Divine, tablet.Listings))));
+        }
         var sorted = sort switch
         {
             "cheap" => found.OrderBy(item => item.Price.Exalted),
@@ -49,21 +61,114 @@ internal sealed class GeneralTools(CraftingData data)
             asOf = rates.AsOf,
             exaltedPerDivine = CraftingTools.Round(rates.Rate(Orbs.Divine, Orbs.Exalted)),
             chaosPerDivine = CraftingTools.Round(rates.ChaosPerDivine),
-            categories = list.Categories.Select(entry => entry.Category),
+            categories = list.Categories.Select(entry => entry.Category).Append(TabletCategory),
             found = found.Count,
             items = sorted.Take(Math.Clamp(limit, 1, MostRows)).Select(item =>
             {
-                var unit = list.UnitFor(item, 1);
+                var unit = list.Find(rates.UnitFor(item.Id, item.Price.Exalted))!;
                 return new
                 {
                     item.Name,
-                    baseType = item.Unique?.BaseType,
+                    baseType = item.Unique?.BaseType is { Length: > 0 } baseType ? baseType : null,
                     item.Category,
                     price = $"{NumberText.Rate(list.Rate(item, unit))} {unit.Name}",
                     exalted = Significant(item.Price.Exalted),
-                    traded = item.Unique is null ? Significant(item.Price.Traded) : null,
+                    sold = item.Unique is null ? CraftingTools.Sales(item.Price.Sold) : null,
+                    hoursOld = item.Unique is null ? CraftingTools.HoursOld(item.Price.Hour, rates.AsOf) : null,
                     listings = item.Unique?.Listings,
                 };
+            }),
+        });
+    }
+
+    [McpServerTool(Name = "uniques", ReadOnly = true)]
+    [Description("""
+        Uniques of Path of Exile 2 with implicits, mods and price, searched by name, base type or mod text. Use it for questions like
+        "what does it do" or "which unique has this mod". (optional): poe.ninja marks the mod so, probably not every copy has it.
+        """)]
+    public string Uniques(
+        [Description("Words that all have to be in name, base type or mods, e.g. ring chaos resistance")] string search,
+        [Description("How many uniques")] int limit = 6)
+    {
+        if (data.Market.Items is not { Rates: var rates } || data.Market.Uniques is not { Prices: var prices })
+            return NoRates;
+        if (!prices.Any(unique => unique.Mods is not null))
+            return "Noch keine Mods gespeichert. Die App lädt sie mit den nächsten Preisen, spätestens nach einer Stunde.";
+
+        var found = prices.Where(unique => ContainsAll(string.Join('\n', [unique.Name, unique.BaseType, .. unique.Implicits ?? [], .. unique.Mods ?? []]), search))
+            .OrderByDescending(unique => ContainsAll(unique.Name, search)).ThenByDescending(unique => unique.Divine).ToList();
+        return CraftingTools.Write(new
+        {
+            found = found.Count,
+            uniques = found.Take(Math.Clamp(limit, 1, MostRows)).Select(unique => new
+            {
+                unique.Name,
+                unique.BaseType,
+                exalted = Significant(unique.Divine * rates.Rate(Orbs.Divine, Orbs.Exalted)),
+                divine = unique.Divine >= 1 ? Significant(unique.Divine) : null,
+                unique.Listings,
+                implicits = CraftingTools.Filled(unique.Implicits),
+                unique.Mods,
+            }),
+        });
+    }
+
+    [McpServerTool(Name = "augments", ReadOnly = true)]
+    [Description("""
+        Runes, Soul Cores, Idols and other augments for sockets: what they do in which slot, required level, limit and price (fewSales: unreliable).
+        Use it for questions like "which rune for my boots". bonded: extra effect only for a Shaman with Wisdom of the Maji.
+        """)]
+    public string Augments(
+        [Description("Words from the name or the effect, e.g. fire resistance")] string? search = null,
+        [Description("Only effects in this item class, e.g. Boots, Wand or Bow")] string? itemClass = null,
+        [Description("Also bonded effects")] bool withBonded = false,
+        [Description("How many")] int limit = 15)
+    {
+        var found = data.Game.Augments.Select(augment => (Augment: augment, Effects: augment.Effects
+                .Where(effect => string.IsNullOrWhiteSpace(itemClass) || AugmentSlots.Fits(effect.Slot, itemClass))
+                .Where(effect => effect.Text.Length > 0 || withBonded && effect.Bonded is not null)
+                .Where(effect => ContainsAll($"{augment.Name} {augment.Type} {effect.Text} {(withBonded ? effect.Bonded : "")}", search)).ToList()))
+            .Where(entry => entry.Effects.Count > 0)
+            .OrderByDescending(entry => ContainsAll(entry.Augment.Name, search)).ThenByDescending(entry => entry.Augment.Level ?? 0).ToList();
+        return CraftingTools.Write(new
+        {
+            found = found.Count,
+            augments = found.Take(Math.Clamp(limit, 1, MostRows)).Select(entry => new
+            {
+                entry.Augment.Name,
+                entry.Augment.Type,
+                entry.Augment.Level,
+                entry.Augment.Limit,
+                exalted = Significant(data.Prices.FindExalted(entry.Augment.Name)),
+                fewSales = data.Prices.FindPrice(entry.Augment.Name)?.Sold < PriceCheck.FewSales ? true : (bool?)null,
+                effects = entry.Effects.Select(effect => new { effect.Slot, text = effect.Text.Length > 0 ? effect.Text : null, bonded = withBonded ? effect.Bonded : null }),
+            }),
+        });
+    }
+
+    [McpServerTool(Name = "game_text", ReadOnly = true)]
+    [Description("""
+        The game's own texts: rules and keywords (Fractured Modifiers, Quality, Freeze, Abysses ...) and the descriptions of currency, omens, essences,
+        bones and Liquid Emotions. Use it before the web when the question is how a mechanic works or what an item does.
+        Which mod an essence brings is in find_mods, runes are in augments.
+        """)]
+    public string GameTexts(
+        [Description("Words from the name or the text, e.g. omen of light")] string search,
+        [Description("How many texts")] int limit = 5)
+    {
+        var found = data.Game.Texts.Where(text => text.Names.Any(name => ContainsAll($"{name} {text.Text}", search)))
+            .OrderBy(text => text.Names.Any(name => name.Equals(search.Trim(), StringComparison.OrdinalIgnoreCase)) ? 0
+                : text.Names.Any(name => ContainsAll(name, search)) ? 1 : 2)
+            .ThenBy(text => text.Names.Min(name => name.Length)).ToList();
+        return CraftingTools.Write(new
+        {
+            found = found.Count,
+            texts = found.Take(Math.Clamp(limit, 1, MostRows)).Select(text => new
+            {
+                names = text.Names.OrderByDescending(name => ContainsAll(name, search)).Take(MostNames),
+                others = text.Names.Length > MostNames ? text.Names.Length - MostNames : (int?)null,
+                text.Kind,
+                text.Text,
             }),
         });
     }
@@ -155,30 +260,32 @@ internal sealed class GeneralTools(CraftingData data)
 
     [McpServerTool(Name = "find_mods", ReadOnly = true)]
     [Description("""
-        Finds a mod on all item bases: which item classes can have it, its best tier and the item level for it.
-        source: null for normal mods, otherwise an essence, an Alloy, Bone (desecrated) or Blood (Bloodvial).
+        Finds a mod on all item bases, Flasks and Charms: which item classes can have it, its best tier and the item level for it. Best matches first.
+        source: null for normal mods, otherwise an essence, an Alloy, a Liquid Emotion, Bone (desecrated), Blood (Bloodvial) or Vaal (implicit from a Vaal Orb).
         For all tiers and weights of one base use mod_pool with baseItem.
         """)]
     public string FindMods(
         [Description("Words from the mod, e.g. spirit or increased movement speed")] string search,
         [Description("Only this item class, e.g. Ring")] string? itemClass = null)
     {
-        var pools = data.Catalog.Pools
+        var all = data.Catalog.Pools.Concat(data.Game.Flasks).ToList();
+        var pools = all
             .Where(entry => string.IsNullOrWhiteSpace(itemClass) || entry.Value.Class.Equals(itemClass.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (pools.Count == 0)
-            return $"Klasse {itemClass} gibt es nicht. Möglich: {string.Join(", ", data.Catalog.Pools.Values.Select(pool => pool.Class).Distinct())}";
+            return $"Klasse {itemClass} gibt es nicht. Möglich: {string.Join(", ", all.Select(entry => entry.Value.Class).Distinct())}";
 
-        var severalPools = data.Catalog.Pools.Values.GroupBy(pool => pool.Class).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
-        var found = pools.SelectMany(entry => ModsOf(entry.Value).Select(mod => (Mod: mod,
-                Place: severalPools.Contains(entry.Value.Class) ? $"{entry.Value.Class} ({entry.Key})" : entry.Value.Class)))
+        var poolCounts = all.GroupBy(entry => entry.Value.Class).ToDictionary(group => group.Key, group => group.Count());
+        var found = pools.SelectMany(entry => ModsOf(entry.Value).Select(mod => (Mod: mod, entry.Value.Class, Base: entry.Key)))
             .Where(entry => ContainsAll($"{entry.Mod.Name} {entry.Mod.Text}", search))
-            .GroupBy(entry => entry.Mod, entry => entry.Place)
+            .GroupBy(entry => entry.Mod, entry => (entry.Class, entry.Base))
+            .OrderBy(group => RankOf(group.Key, search.Trim())).ThenBy(group => group.Key.Source is not null).ThenByDescending(group => group.Count())
+            .ThenBy(group => group.Key.Name.Length)
             .ToList();
         return CraftingTools.Write(new
         {
             found = found.Count,
-            mods = found.Take(MostRows).Select(group => new
+            mods = found.Take(MostMods).Select(group => new
             {
                 group.Key.Kind,
                 group.Key.Name,
@@ -186,7 +293,9 @@ internal sealed class GeneralTools(CraftingData data)
                 itemLevel = group.Key.Level,
                 group.Key.Source,
                 group.Key.Lord,
-                items = group.Distinct(),
+                // Bei Rüstung und Stäben hängt der Pool von der Basis ab, genannt wird sie nur, wenn der Mod nicht überall geht
+                items = group.Distinct().GroupBy(place => place.Class).SelectMany(places => places.Count() == poolCounts[places.Key]
+                    ? [places.Key] : places.Select(place => $"{place.Class} ({place.Base})")),
             }),
         });
     }
@@ -220,7 +329,14 @@ internal sealed class GeneralTools(CraftingData data)
         .Where(mod => mod.Tiers.Count > 0)
         .Select(mod => (Mod: mod, Best: mod.Tiers.MinBy(tier => tier.Tier)!))
         .Select(entry => new FoundMod(entry.Mod.Kind, entry.Mod.Name, entry.Best.Text, entry.Best.Level, null, null))
-        .Concat(pool.Specials.Select(mod => new FoundMod(mod.Kind, mod.Name, mod.Text, mod.Level, mod.Source, mod.Lord)));
+        .Concat(pool.Specials.Concat(pool.Liquids ?? []).Select(mod => new FoundMod(mod.Kind, mod.Name, mod.Text, mod.Level, mod.Source, mod.Lord)))
+        .Concat((pool.Vaal ?? []).Select(text => new FoundMod("Implicit", text, text, 1, "Vaal", null)));
+
+    // Genauer Name, dann der Name mit allen Wörtern, dann nur der Text
+    private static int RankOf(FoundMod mod, string search) =>
+        mod.Name.Equals(search, StringComparison.OrdinalIgnoreCase) ? 0
+        : mod.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ? 1
+        : ContainsAll(mod.Name, search) ? 2 : 3;
 
     private static bool ContainsAll(string text, string? search) => (search ?? "")
         .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

@@ -1,11 +1,17 @@
 namespace Poe2Helper.Affixes;
 
-// Ohne Chance ist sie unbekannt
-internal sealed record TierOdds(PoolTier Tier, bool IsPossible, double? Chance);
+// Ohne Chance ist sie unbekannt.
+// Low: die Chance, wenn jedes Tier ohne bekanntes Gewicht so oft käme wie ein durchschnittliches bekanntes.
+internal sealed record TierOdds(PoolTier Tier, bool IsPossible, double? Chance)
+{
+    public double? Low { get; init; }
+}
 
 internal sealed record ModOdds(string Name, string Kind, double? Chance, IReadOnlyList<TierOdds> Tiers, string? Lord = null)
 {
     public string Key => ModKey.Of(Kind, Name);
+
+    public double? Low => Chance is null ? null : Tiers.Sum(tier => tier.Low ?? tier.Chance ?? 0);
 }
 
 // Losses: wie wahrscheinlich welcher Mod weggeht. null heißt, einer davon geht weg, welcher ist nicht bekannt.
@@ -26,10 +32,16 @@ internal sealed record Outcome(string? Problem, IReadOnlyList<ModOdds> Mods, IRe
 internal static class AffixOdds
 {
     private const string NothingFits = "Dafür gibt es hier keinen passenden Mod.";
+    private const int AlchemyMods = 4;
 
     private sealed record Draw(IReadOnlyList<(PoolMod Mod, IReadOnlyList<PoolTier> Tiers)> Mods)
     {
         public double Total { get; } = Mods.Sum(entry => entry.Tiers.Sum(tier => tier.Weight ?? 0));
+
+        // Mit durchschnittlichem Gewicht für alle Tiers, deren Gewicht fehlt
+        public double FullTotal => Total + Mods.Sum(entry => entry.Tiers.Count(tier => tier.Weight is null)) * Average;
+
+        public double Average { get; } = Mods.SelectMany(entry => entry.Tiers).Average(tier => tier.Weight) ?? 0;
     }
 
     public static Outcome Calculate(AffixItem item, OrbChoice choice)
@@ -42,10 +54,14 @@ internal static class AffixOdds
         var minLevel = strength?.MinLevel ?? 0;
         return orb.Effect switch
         {
+            OrbEffect.Add when omen is { IsDouble: true } => AddSeveral(item, item.Affixes, minLevel, DrawsOf(choice)),
+            OrbEffect.Recreate => AddSeveral(item, [], minLevel, DrawsOf(choice)),
+            OrbEffect.Fracture => CraftingOrbs.FracturableOf(item).Count > 0 ? Success([]) : Outcome.Fail("Dafür braucht es vier Mods, die fractured werden können."),
             OrbEffect.Add or OrbEffect.Upgrade => Add(item, orb.Effect, minLevel, omen?.Kind),
             OrbEffect.Desecrate => Desecrate(item, minLevel, omen?.Kind, lord?.Label),
             OrbEffect.Essence when essence is null => Outcome.Fail(NothingFits),
             OrbEffect.Essence when IsOn(item, essence) => Outcome.Fail("Der Mod ist schon drauf."),
+            OrbEffect.Essence when essence.IsOpenLiquid => RemoveForOne(item, omen, item.Pool.Liquids!.Where(mod => mod.Source == essence.Source)),
             OrbEffect.Essence when item.IsMagic => FreeKinds(item, item.Affixes, false, essence.Kind).Count > 0
                 ? Success([])
                 : Outcome.Fail($"Alle {essence.Kind}-Plätze sind belegt."),
@@ -70,6 +86,48 @@ internal static class AffixOdds
         var mods = Combine([(1, DrawFrom(item, item.Affixes, free, minLevel))]);
         return mods.Count == 0 ? Outcome.Fail(NothingFits) : Success(mods);
     }
+
+    // Wie viele Mods der Orb auf einmal bringt
+    public static int DrawsOf(OrbChoice choice) =>
+        choice.Orb.Effect == OrbEffect.Recreate ? AlchemyMods : choice.Omen is { IsDouble: true } ? 2 : 1;
+
+    // affixes: was auf dem Item bleibt
+    private static Outcome AddSeveral(AffixItem item, IReadOnlyList<ItemAffix> affixes, int minLevel, int count)
+    {
+        if (AffixKind.All.Sum(kind => FreeSlots(item, affixes, kind, false)) < count)
+            return Outcome.Fail($"Dafür braucht es {count} freie Plätze.");
+        var draw = DrawFrom(item, affixes, FreeKinds(item, affixes, false, null), minLevel);
+        var known = SeriesOf(item, affixes, false, draw, null, false).ChanceOfEach(count);
+        var full = SeriesOf(item, affixes, false, draw, null, true).ChanceOfEach(count);
+        var mods = draw.Mods.Select((entry, index) =>
+        {
+            var weight = entry.Tiers.Sum(tier => tier.Weight ?? 0);
+            var fullWeight = entry.Tiers.Sum(tier => tier.Weight ?? draw.Average);
+            var tiers = entry.Mod.Tiers.Select(tier => entry.Tiers.Contains(tier) && tier.Weight is { } part
+                ? new TierOdds(tier, true, known[index] * part / weight) { Low = full[index] * part / fullWeight }
+                : new TierOdds(tier, entry.Tiers.Contains(tier), null)).ToList();
+            return new ModOdds(entry.Mod.Name, entry.Mod.Kind, weight > 0 ? known[index] : null, tiers);
+        }).OrderByDescending(mod => mod.Chance ?? -1).ThenBy(mod => mod.Name, StringComparer.Ordinal).ToList();
+        return mods.Count == 0 ? Outcome.Fail(NothingFits) : new Outcome(null, mods, Lost(item.Affixes.Except(affixes), 1));
+    }
+
+    // Chance auf mindestens einen Treffer, wenn der Orb so oft hintereinander einen Mod hinzufügt.
+    // Low zählt auch die Mods ohne bekanntes Gewicht mit, siehe TierOdds.
+    public static (double Chance, double Low) ChanceOfAny(AffixItem item, OrbChoice choice, Func<PoolMod, PoolTier, bool> isHit, int draws)
+    {
+        IReadOnlyList<ItemAffix> affixes = choice.Orb.Effect == OrbEffect.Recreate ? [] : item.Affixes;
+        var isMagic = item.IsMagic && choice.Orb.Effect == OrbEffect.Add;
+        var side = choice.Omen?.Kind;
+        var draw = DrawFrom(item, affixes, FreeKinds(item, affixes, isMagic, side), choice.Strength?.MinLevel ?? 0);
+        return (SeriesOf(item, affixes, isMagic, draw, isHit, false).ChanceOfHit(draws), SeriesOf(item, affixes, isMagic, draw, isHit, true).ChanceOfHit(draws));
+    }
+
+    private static DrawSeries SeriesOf(
+        AffixItem item, IReadOnlyList<ItemAffix> affixes, bool isMagic, Draw draw, Func<PoolMod, PoolTier, bool>? isHit, bool countsUnknown) =>
+        new(draw.Mods, AffixKind.All.Select(kind => FreeSlots(item, affixes, kind, isMagic)).ToArray(), isHit, countsUnknown ? draw.Average : 0);
+
+    private static int FreeSlots(AffixItem item, IReadOnlyList<ItemAffix> affixes, string kind, bool isMagic) =>
+        item.SlotsFor(kind, isMagic) - affixes.Count(affix => affix.Kind == kind);
 
     // Auf einem vollen Item fällt ein zufälliger Mod weg. Von welcher Seite, sagt das Spiel nicht.
     private static Outcome Desecrate(AffixItem item, int minLevel, string? side, string? lord)
@@ -101,7 +159,11 @@ internal static class AffixOdds
     private static Outcome Remove(AffixItem item, OrbEffect effect, int minLevel, OrbOmen? omen, SpecialMod? essence)
     {
         var removable = item.Affixes.Where(affix => !affix.IsFractured).ToList();
-        if (omen is { Kind: null })
+        if (omen is { OnlyDesecrated: true })
+        {
+            removable = removable.Where(affix => affix.IsDesecrated).ToList();
+        }
+        else if (omen is { Kind: null })
         {
             var lowest = removable.Min(affix => affix.Level);
             removable = removable.Where(affix => affix.Level == lowest).ToList();
@@ -139,6 +201,18 @@ internal static class AffixOdds
         // Nur ein Crafted Mod pro Item. Ob eine zweite Essenz den ersten ersetzt, ist nicht bekannt.
         var isOpen = effect == OrbEffect.Essence && item.Affixes.Any(affix => affix.IsCrafted);
         return new Outcome(null, Combine(draws.Select(entry => (chance, entry.Draw)).ToList()), Lost(removable, isOpen ? null : chance));
+    }
+
+    // Welcher Mod der Essenz kommt, ist offen. Was weggeht, ist nur bekannt, wenn es bei allen gleich ist.
+    private static Outcome RemoveForOne(AffixItem item, OrbOmen? omen, IEnumerable<SpecialMod> mods)
+    {
+        var outcomes = mods.Select(mod => Remove(item, OrbEffect.Essence, 0, omen, mod)).ToList();
+        var possible = outcomes.Where(outcome => outcome.Problem is null).ToList();
+        if (possible.Count == 0)
+            return outcomes[0];
+        var losses = possible.SelectMany(outcome => outcome.Losses.Keys).Distinct<ItemAffix>(ReferenceEqualityComparer.Instance).ToList();
+        return possible.All(outcome => losses.All(affix => outcome.Losses.TryGetValue(affix, out var chance) && chance == possible[0].Losses.GetValueOrDefault(affix)))
+            ? possible[0] : new Outcome(null, [], Lost(losses, null));
     }
 
     // Zwei verborgene Mods sehen gleich aus
@@ -212,8 +286,10 @@ internal static class AffixOdds
     {
         var possible = new Dictionary<PoolMod, HashSet<PoolTier>>(ReferenceEqualityComparer.Instance);
         var chances = new Dictionary<PoolTier, double>(ReferenceEqualityComparer.Instance);
+        var lows = new Dictionary<PoolTier, double>(ReferenceEqualityComparer.Instance);
         foreach (var (chance, draw) in draws)
         {
+            var fullTotal = draw.FullTotal;
             foreach (var (mod, tiers) in draw.Mods)
             {
                 if (!possible.TryGetValue(mod, out var all))
@@ -221,8 +297,10 @@ internal static class AffixOdds
                 all.UnionWith(tiers);
                 foreach (var tier in tiers)
                 {
-                    if (tier.Weight is { } weight)
-                        chances[tier] = chances.GetValueOrDefault(tier) + chance * weight / draw.Total;
+                    if (tier.Weight is not { } weight)
+                        continue;
+                    chances[tier] = chances.GetValueOrDefault(tier) + chance * weight / draw.Total;
+                    lows[tier] = lows.GetValueOrDefault(tier) + chance * weight / fullTotal;
                 }
             }
         }
@@ -230,7 +308,10 @@ internal static class AffixOdds
         return possible.Select(entry =>
         {
             var tiers = entry.Key.Tiers
-                .Select(tier => new TierOdds(tier, entry.Value.Contains(tier), chances.TryGetValue(tier, out var chance) ? chance : null))
+                .Select(tier => new TierOdds(tier, entry.Value.Contains(tier), chances.TryGetValue(tier, out var chance) ? chance : null)
+                {
+                    Low = lows.TryGetValue(tier, out var low) ? low : null,
+                })
                 .ToList();
             double? total = tiers.Any(tier => tier.Chance is not null) ? tiers.Sum(tier => tier.Chance ?? 0) : null;
             return new ModOdds(entry.Key.Name, entry.Key.Kind, total, tiers);
@@ -250,5 +331,5 @@ internal static class AffixOdds
         new(mod.Name, mod.Kind, null, [new TierOdds(new PoolTier(1, mod.Level, null, mod.Text), true, null)], mod.Lord);
 
     private static ModOdds WithoutChance(ModOdds mod) =>
-        mod with { Chance = null, Tiers = mod.Tiers.Select(tier => tier with { Chance = null }).ToList() };
+        mod with { Chance = null, Tiers = mod.Tiers.Select(tier => tier with { Chance = null, Low = null }).ToList() };
 }
