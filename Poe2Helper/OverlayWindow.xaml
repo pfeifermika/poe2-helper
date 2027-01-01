@@ -75,6 +75,17 @@
                             <TextBlock Text="Kurse" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="TreeButton" Style="{StaticResource PageButton}" AutomationProperties.Name="Baum" Click="OnPageClick">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="21" Height="21">
+                                <Canvas Width="24" Height="24">
+                                    <Path Style="{StaticResource PageIcon}"
+                                          Data="M12,21 V8 M12,16 L7.4,11.6 M12,16 L16.6,11.6 M9.5,5.5 A2.5,2.5 0 1 1 14.5,5.5 A2.5,2.5 0 1 1 9.5,5.5 M3,10 A2.5,2.5 0 1 1 8,10 A2.5,2.5 0 1 1 3,10 M16,10 A2.5,2.5 0 1 1 21,10 A2.5,2.5 0 1 1 16,10" />
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Baum" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
                 </StackPanel>
             </DockPanel>
             <Border x:Name="SubArea" DockPanel.Dock="Top" Height="44" Background="#1C1F22" BorderBrush="#33393E" BorderThickness="0,1,0,0" />

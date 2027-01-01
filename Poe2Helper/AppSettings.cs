@@ -48,6 +48,9 @@ internal sealed class AppSettings
     public WindowOffset? GeneralClaudePosition { get; set; }
     public WindowSize? ClaudeSize { get; set; }
     public bool IsFilterOn { get; set; } = true;
+    public bool IsTreeOn { get; set; } = true;
+    // Name des Buildfiles ohne Endung
+    public string? TreeBuild { get; set; }
     public bool IsHideoutOn { get; set; } = true;
     public KeyCombo HideoutHotkey { get; set; } = KeyCombo.HideoutDefault;
     public bool IsGenesisOn { get; set; } = true;

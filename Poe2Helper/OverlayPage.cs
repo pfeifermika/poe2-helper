@@ -7,7 +7,7 @@ namespace Poe2Helper;
 
 // Reihenfolge wie oben im Overlay
 [JsonConverter(typeof(JsonStringEnumConverter<PageKind>))]
-internal enum PageKind { Crafting, Filter, Rates }
+internal enum PageKind { Crafting, Filter, Rates, Tree }
 
 // Eine Seite im gemeinsamen Overlay.
 internal abstract class OverlayPage : UserControl

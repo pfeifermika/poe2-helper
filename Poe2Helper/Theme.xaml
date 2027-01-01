@@ -22,6 +22,7 @@
     <SolidColorBrush x:Key="RowHoverBrush" Color="#2E3439" />
     <SolidColorBrush x:Key="RowLineBrush" Color="#3B4147" />
     <SolidColorBrush x:Key="OnAccentBrush" Color="#23272A" />
+    <SolidColorBrush x:Key="GoodBrush" Color="#8FD07F" />
     <SolidColorBrush x:Key="DangerBrush" Color="#F07F73" />
     <SolidColorBrush x:Key="DangerAreaBrush" Color="#4A2C2B" />
     <SolidColorBrush x:Key="LossBrush" Color="#FF9E7D" />

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Threading;
 
@@ -13,8 +12,7 @@ internal sealed partial class GameLog : IDisposable
     private const int MostAreaBytes = 4_000_000;
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(CheckMs) };
-    private string? _path;
-    private long _position;
+    private LogReader? _reader;
 
     // Interner Name des Gebiets, null solange unbekannt
     public string? Area { get; private set; }
@@ -34,7 +32,7 @@ internal sealed partial class GameLog : IDisposable
 
         if (GameWindow.FindFolder() is { } folder)
             Open(Path.Combine(folder, "logs", "Client.txt"));
-        if (_path is not null)
+        if (_reader is not null)
             _timer.Start();
     }
 
@@ -42,20 +40,19 @@ internal sealed partial class GameLog : IDisposable
     public void Forget()
     {
         _timer.Stop();
-        _path = null;
+        _reader = null;
         Area = null;
     }
 
     private void Open(string path)
     {
-        if (path == _path || !File.Exists(path))
+        if (path == _reader?.Path || !File.Exists(path))
             return;
-        _path = path;
         var length = new FileInfo(path).Length;
-        _position = Math.Max(0, length - MostAreaBytes);
+        _reader = new LogReader(path, Math.Max(0, length - MostAreaBytes));
         // Beim Rest zählt nur das Gebiet, was davor passiert ist, meldet die App nicht
-        Area = ReadNewLines().Select(FindArea).LastOrDefault(area => area is not null);
-        _position = Math.Max(_position, length);
+        Area = _reader.ReadNewLines().Select(FindArea).LastOrDefault(area => area is not null);
+        _reader.Position = Math.Max(_reader.Position, length);
     }
 
     private static string? FindArea(string line) =>
@@ -63,7 +60,7 @@ internal sealed partial class GameLog : IDisposable
 
     private void Read()
     {
-        foreach (var line in ReadNewLines())
+        foreach (var line in _reader!.ReadNewLines())
         {
             if (FindArea(line) is { } area)
             {
@@ -73,28 +70,6 @@ internal sealed partial class GameLog : IDisposable
             // Intern heißt der Genesis Tree BrequelTree, die Warnung kommt bei jedem Öffnen
             else if (line.Contains("[WARN Client") && line.Contains("] \"BrequelTree"))
                 TreeOpened?.Invoke();
-        }
-    }
-
-    private string[] ReadNewLines()
-    {
-        try
-        {
-            using var stream = new FileStream(_path!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (stream.Length < _position)
-                _position = 0;
-            var bytes = new byte[stream.Length - _position];
-            stream.Position = _position;
-            stream.ReadExactly(bytes);
-
-            // Die letzte Zeile kann noch unvollständig sein
-            var end = Array.LastIndexOf(bytes, (byte)'\n') + 1;
-            _position += end;
-            return end == 0 ? [] : Encoding.UTF8.GetString(bytes, 0, end).Split('\n');
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return [];
         }
     }
 

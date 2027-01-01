@@ -1,0 +1,159 @@
+<app:OverlayPage x:Class="Poe2Helper.Tree.TreePage"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:Poe2Helper"
+        xmlns:local="clr-namespace:Poe2Helper.Tree">
+    <app:OverlayPage.Resources>
+        <Geometry x:Key="PlusShape">M0,4.5 H9 M4.5,0 V9</Geometry>
+        <Geometry x:Key="MinusShape">M0,4.5 H9</Geometry>
+        <Geometry x:Key="CheckShape">M0,5.5 L4.5,10 L13,0</Geometry>
+
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
+
+        <Style x:Key="Shape" TargetType="Path">
+            <Setter Property="Stroke" Value="{StaticResource TextBrush}" />
+            <Setter Property="StrokeThickness" Value="2.2" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SignShape" TargetType="Path" BasedOn="{StaticResource Shape}">
+            <Setter Property="Stroke" Value="{StaticResource OnAccentBrush}" />
+        </Style>
+
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Area" Padding="{TemplateBinding Padding}" CornerRadius="5" Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Area" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Number" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource NumberFont}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </app:OverlayPage.Resources>
+    <Grid x:Name="Layout">
+        <!-- Steht in der zweiten Zeile des Overlays -->
+        <Grid x:Name="BuildRow">
+            <Button x:Name="BuildButton" Height="36" Margin="4,0" HorizontalAlignment="Left" Style="{StaticResource RowButton}" Click="OnBuildClick">
+                <DockPanel>
+                    <Path DockPanel.Dock="Right" Margin="12,2,0,0" Style="{StaticResource Shape}" StrokeThickness="2" Data="M0,0 L5.5,5.5 L11,0" />
+                    <TextBlock x:Name="BuildName" FontSize="18" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+        </Grid>
+
+        <ScrollViewer x:Name="StartArea" Focusable="False" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="20,30,20,20">
+                <TextBlock x:Name="StartTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="StartText" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                <StackPanel x:Name="StartBuilds" Margin="0,18,0,0" />
+                <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
+                    <Button x:Name="FolderButton" Margin="0,0,10,0" Style="{StaticResource ActionButton}" Content="Ordner öffnen" Click="OnFolderClick" />
+                    <Button x:Name="CancelButton" Style="{StaticResource ActionButton}" Content="Abbrechen" Click="OnCancelClick" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel x:Name="CompareArea">
+            <Border x:Name="Warning" DockPanel.Dock="Top" Padding="16,6,8,6" Background="#3B3129">
+                <DockPanel>
+                    <Button x:Name="WarningButton" DockPanel.Dock="Right" Height="34" Margin="12,0,0,0" FontSize="16" Style="{StaticResource ActionButton}"
+                            Click="OnWarningClick" />
+                    <TextBlock x:Name="WarningText" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}" />
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="StepArea" DockPanel.Dock="Bottom" Height="72" Padding="8,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Width="56" Height="52" Style="{StaticResource ActionButton}" ToolTip="Vorige Stelle"
+                            AutomationProperties.Name="Vorige Stelle" Click="OnPreviousClick">
+                        <Path Style="{StaticResource Shape}" Data="M7,0 L0,7 L7,14" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Width="56" Height="52" Style="{StaticResource ActionButton}" ToolTip="Nächste Stelle"
+                            AutomationProperties.Name="Nächste Stelle" Click="OnNextClick">
+                        <Path Style="{StaticResource Shape}" Data="M0,0 L7,7 L0,14" />
+                    </Button>
+                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                        <TextBlock x:Name="StepNumber" FontSize="24" Style="{StaticResource Number}" />
+                        <StackPanel x:Name="MissingPart" Margin="22,0,0,0" Orientation="Horizontal" Background="Transparent" ToolTip="Fehlt">
+                            <Border Width="20" Height="20" Margin="0,0,7,0" CornerRadius="10" Background="{StaticResource GoodBrush}">
+                                <Path Style="{StaticResource SignShape}" Data="{StaticResource PlusShape}" />
+                            </Border>
+                            <TextBlock x:Name="MissingNumber" FontSize="20" Style="{StaticResource Number}" />
+                        </StackPanel>
+                        <StackPanel x:Name="ExtraPart" Margin="22,0,0,0" Orientation="Horizontal" Background="Transparent" ToolTip="Zu viel">
+                            <Border Width="20" Height="20" Margin="0,0,7,0" CornerRadius="10" Background="{StaticResource DangerBrush}">
+                                <Path Style="{StaticResource SignShape}" Data="{StaticResource MinusShape}" />
+                            </Border>
+                            <TextBlock x:Name="ExtraNumber" FontSize="20" Style="{StaticResource Number}" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border x:Name="DoneArea" DockPanel.Dock="Bottom" Height="72" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Border Width="28" Height="28" Margin="0,0,12,0" CornerRadius="14" Background="{StaticResource GoodBrush}">
+                        <Path Style="{StaticResource SignShape}" Data="{StaticResource CheckShape}" />
+                    </Border>
+                    <TextBlock FontSize="20" VerticalAlignment="Center" Text="Keine Abweichungen" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="AnointRow" DockPanel.Dock="Bottom" Padding="16,9" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+                <TextBlock FontSize="16" TextTrimming="CharacterEllipsis"><Run Text="Anoint" Foreground="{StaticResource MutedBrush}" /><Run Text="  " /><Run x:Name="AnointName" /></TextBlock>
+            </Border>
+
+            <Grid>
+                <local:TreeMap x:Name="Map" />
+                <Border x:Name="Overview" Width="140" Height="130" Margin="0,10,10,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                    <local:TreeMap x:Name="OverviewMap" IsOverview="True" />
+                </Border>
+                <Border x:Name="Tip" MaxWidth="300" Padding="10,6" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="5"
+                        IsHitTestVisible="False" BorderThickness="1" BorderBrush="{StaticResource LineBrush}" Background="{StaticResource SurfaceBrush}"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="TipName" FontSize="16" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TipStats" FontSize="15" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+
+        <Popup x:Name="Menu" Placement="Bottom" VerticalOffset="2" StaysOpen="True" AllowsTransparency="True" Focusable="False">
+            <Border x:Name="MenuArea" Width="400" Padding="4" CornerRadius="5" BorderThickness="1" BorderBrush="{StaticResource BorderLineBrush}"
+                    Background="{StaticResource SurfaceBrush}" MouseLeftButtonDown="OnMenuMouseDown">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Height="1" Margin="0,4" Background="{StaticResource LineBrush}" />
+                        <Button Height="40" Padding="38,0,10,0" Style="{StaticResource RowButton}" Content="Geskillten Stand neu festlegen" Click="OnRestartClick" />
+                    </StackPanel>
+                    <ScrollViewer MaxHeight="400" Focusable="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="MenuBuilds" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</app:OverlayPage>

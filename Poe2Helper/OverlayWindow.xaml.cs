@@ -5,12 +5,13 @@ using static Poe2Helper.Ui;
 
 namespace Poe2Helper;
 
-// Ein Fenster für Crafting, Filter und Kurse. Kopfzeile, Platz, Größe und Tastatur gehören ihm, der Rest den Seiten.
+// Ein Fenster für Crafting, Filter, Kurse und Baum. Kopfzeile, Platz, Größe und Tastatur gehören ihm, der Rest den Seiten.
 internal sealed partial class OverlayWindow : SideWindow
 {
     private const double FullWidth = 560;
     private const double FullHeight = 860;
-    private const double SmallestWidth = 500;
+    // Darunter passen die Seiten oben nicht nebeneinander
+    private const double SmallestWidth = 520;
     // Darunter hat die Liste auf Crafting keinen Platz mehr
     private const double SmallestHeight = 720;
     // Auf kleinen Bildschirmen zählt, dass das Fenster ganz zu sehen ist
@@ -43,6 +44,7 @@ internal sealed partial class OverlayWindow : SideWindow
         _buttons = new()
         {
             [PageKind.Crafting] = CraftingButton, [PageKind.Filter] = FilterButton, [PageKind.Rates] = RatesButton,
+            [PageKind.Tree] = TreeButton,
         };
         FitSize();
     }

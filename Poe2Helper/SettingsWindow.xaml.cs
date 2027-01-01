@@ -37,7 +37,7 @@ internal sealed partial class SettingsWindow : Window
 
     public SettingsWindow(
         AppSettings settings, RateService rates, CheckKey checkKey, OnOffSetting itemCheck, OnOffSetting well, OnOffSetting expedition, TempleCheck temple,
-        HotkeySetting overlayKey, OnOffSetting crafting, OnOffSetting filter, HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys,
+        HotkeySetting overlayKey, OnOffSetting crafting, OnOffSetting filter, OnOffSetting tree, HotkeySetting rateKey, IEnumerable<HotkeySetting> hotkeys,
         BuffTimer buffs, OnOffSetting startHint, AppUpdates updates)
     {
         InitializeComponent();
@@ -65,6 +65,7 @@ internal sealed partial class SettingsWindow : Window
         {
             new SwitchRow("Crafting", crafting, IsSub: true),
             new SwitchRow("Filter", filter, IsSub: true),
+            new SwitchRow("Baum", tree, IsSub: true),
         };
         TempleChoices.ItemsSource = new[]
         {

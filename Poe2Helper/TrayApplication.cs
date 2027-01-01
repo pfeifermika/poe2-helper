@@ -10,6 +10,7 @@ using Poe2Helper.Hideout;
 using Poe2Helper.ItemCheck;
 using Poe2Helper.Kurse;
 using Poe2Helper.Temple;
+using Poe2Helper.Tree;
 using Poe2Helper.WellOfSouls;
 
 namespace Poe2Helper;
@@ -23,6 +24,7 @@ internal sealed class TrayApplication : IDisposable
     private readonly WellCheck _well;
     private readonly AffixCheck _affixes;
     private readonly FilterTool _filters;
+    private readonly TreeTool _tree;
     private readonly TempleCheck _temple;
     private readonly ExpeditionCheck _expedition;
     private readonly HideoutCommand _hideout;
@@ -50,6 +52,7 @@ internal sealed class TrayApplication : IDisposable
         _well = new WellCheck(settings, _checkKey);
         _affixes = new AffixCheck(_exchangeRates.Prices, settings, _checkKey, _overlay, _well.IsMeant);
         _filters = new FilterTool(settings, _overlay);
+        _tree = new TreeTool(settings, _overlay);
         // Vor Expedition, im Tempel gehört der Blick auf den Bildschirm der Konsole
         _temple = new TempleCheck(settings, _checkKey, _keyboard);
         _expedition = new ExpeditionCheck(_exchangeRates.Prices, settings, _checkKey);
@@ -111,6 +114,7 @@ internal sealed class TrayApplication : IDisposable
         _genesis.SetInGame(isInGame);
         _temple.SetInGame(isInGame);
         _expedition.SetInGame(isInGame);
+        _tree.SetInGame(isInGame);
         _overlay.SetInGame(isInGame);
         _affixes.SetInGame(isInGame);
         _exchangeRates.ShowChat(isInGame);
@@ -152,7 +156,7 @@ internal sealed class TrayApplication : IDisposable
         {
             _settingsWindow = new SettingsWindow(
                 _settings, _exchangeRates.Service, _checkKey, _itemChecker.OnOff, _well.OnOff, _expedition.OnOff, _temple,
-                _overlay.Hotkey, _affixes.OnOff, _filters.OnOff, _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey],
+                _overlay.Hotkey, _affixes.OnOff, _filters.OnOff, _tree.OnOff, _exchangeRates.Hotkey, [_hideout.Hotkey, _genesis.Hotkey],
                 _buffs, _start.OnOff, _updates);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
@@ -175,6 +179,7 @@ internal sealed class TrayApplication : IDisposable
         _hideout.Dispose();
         _expedition.Dispose();
         _temple.Dispose();
+        _tree.Dispose();
         _filters.Dispose();
         _affixes.Dispose();
         _well.Dispose();
